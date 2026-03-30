@@ -1,0 +1,63 @@
+# ──────────────────────────────────────────────────────────────
+# fuji2lr — Custom Recipe Example
+#
+# This file shows every available parameter for a recipe.
+# Required: preset_name, base_simulation
+# All other fields have sensible defaults.
+# ──────────────────────────────────────────────────────────────
+
+recipes:
+
+  - preset_name: "My Custom Recipe"
+    base_simulation: "Classic Chrome"   # See README for all valid simulations
+
+    # Target sensor generation — affects sensor-specific adjustments.
+    # Options: "X-Trans III" | "X-Trans IV" (default) | "X-Trans V"
+    sensor_generation: "X-Trans IV"
+
+    # Dynamic range setting.
+    # Options: 100 | 200 | 400 | "Auto"
+    dynamic_range: 200
+
+    # White balance.
+    # mode options: "Auto" | "Daylight" | "Shade" | "Incandescent" |
+    #               "Fluorescent1" | "Fluorescent2" | "Fluorescent3" |
+    #               "Underwater" | "Kelvin"
+    # shift_red / shift_blue: integer from -9 to +9
+    white_balance:
+      mode: "Daylight"
+      shift_red: 1
+      shift_blue: -2
+
+    # Tone curve — each value: integer from -2 to +4
+    tone_curve:
+      highlights: 0
+      shadows: 1
+
+    # Color saturation offset: integer from -4 to +4
+    color: 1
+
+    # Sharpness / Detail: integer from -4 to +4
+    sharpness: 0
+
+    # High ISO noise reduction: integer from -4 to +4
+    noise_reduction: -2
+
+    # Clarity (micro-contrast): integer from -5 to +5
+    # Note: X-Trans III cameras do not support Clarity.
+    clarity: 1
+
+    # Film grain simulation.
+    # roughness options: "Off" | "Weak" | "Strong"
+    # size options: "Small" | "Large"
+    grain_effect:
+      roughness: "Weak"
+      size: "Small"
+
+    # Color Chrome Effect — deepens saturated warm tones.
+    # Options: "Off" | "Weak" | "Strong"
+    color_chrome_effect: "Strong"
+
+    # Color Chrome FX Blue — deepens saturated blues.
+    # Options: "Off" | "Weak" | "Strong"
+    color_chrome_fx_blue: "Off"

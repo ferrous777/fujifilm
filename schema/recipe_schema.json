@@ -1,0 +1,159 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Fujifilm Recipe Configuration",
+  "description": "Schema for validating Fujifilm film simulation recipe configurations before XMP conversion.",
+  "type": "object",
+  "properties": {
+    "preset_name": {
+      "type": "string",
+      "description": "Human-readable name for the preset (e.g., 'Kodachrome 64')."
+    },
+    "base_simulation": {
+      "type": "string",
+      "enum": [
+        "Provia",
+        "Velvia",
+        "Astia",
+        "Classic Chrome",
+        "Classic Negative",
+        "Pro Neg. Hi",
+        "Pro Neg. Std",
+        "Eterna",
+        "Eterna Bleach Bypass",
+        "Acros",
+        "Acros+Ye",
+        "Acros+R",
+        "Acros+G",
+        "Monochrome",
+        "Monochrome+Ye",
+        "Monochrome+R",
+        "Monochrome+G",
+        "Reala Ace",
+        "Nostalgic Negative",
+        "Sepia"
+      ],
+      "description": "The Fujifilm film simulation to use as the base profile."
+    },
+    "sensor_generation": {
+      "type": "string",
+      "enum": ["X-Trans III", "X-Trans IV", "X-Trans V"],
+      "default": "X-Trans IV",
+      "description": "Target sensor generation for sensor-specific adjustments."
+    },
+    "dynamic_range": {
+      "oneOf": [
+        { "type": "integer", "enum": [100, 200, 400] },
+        { "type": "string", "const": "Auto" }
+      ],
+      "default": 100,
+      "description": "Dynamic range setting (DR100, DR200, DR400, or Auto)."
+    },
+    "white_balance": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": ["Auto", "Daylight", "Shade", "Fluorescent1", "Fluorescent2", "Fluorescent3", "Incandescent", "Underwater", "Kelvin"],
+          "default": "Auto"
+        },
+        "temperature": {
+          "type": "integer",
+          "minimum": 2500,
+          "maximum": 10000,
+          "description": "Color temperature in Kelvin. Used when mode is 'Kelvin' or as an override."
+        },
+        "shift_red": {
+          "type": "integer",
+          "minimum": -9,
+          "maximum": 9,
+          "default": 0,
+          "description": "Red axis white balance shift."
+        },
+        "shift_blue": {
+          "type": "integer",
+          "minimum": -9,
+          "maximum": 9,
+          "default": 0,
+          "description": "Blue axis white balance shift."
+        }
+      },
+      "additionalProperties": false
+    },
+    "tone_curve": {
+      "type": "object",
+      "properties": {
+        "highlights": {
+          "type": "integer",
+          "minimum": -2,
+          "maximum": 4,
+          "default": 0
+        },
+        "shadows": {
+          "type": "integer",
+          "minimum": -2,
+          "maximum": 4,
+          "default": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "color": {
+      "type": "integer",
+      "minimum": -4,
+      "maximum": 4,
+      "default": 0,
+      "description": "Color saturation offset."
+    },
+    "sharpness": {
+      "type": "integer",
+      "minimum": -4,
+      "maximum": 4,
+      "default": 0,
+      "description": "Sharpness / Detail setting."
+    },
+    "noise_reduction": {
+      "type": "integer",
+      "minimum": -4,
+      "maximum": 4,
+      "default": 0,
+      "description": "High ISO noise reduction."
+    },
+    "clarity": {
+      "type": "integer",
+      "minimum": -5,
+      "maximum": 5,
+      "default": 0,
+      "description": "Clarity (micro-contrast) adjustment. Available on X-Trans IV+ only."
+    },
+    "grain_effect": {
+      "type": "object",
+      "properties": {
+        "roughness": {
+          "type": "string",
+          "enum": ["Off", "Weak", "Strong"],
+          "default": "Off"
+        },
+        "size": {
+          "type": "string",
+          "enum": ["Small", "Large"],
+          "default": "Small"
+        }
+      },
+      "additionalProperties": false
+    },
+    "color_chrome_effect": {
+      "type": "string",
+      "enum": ["Off", "Weak", "Strong"],
+      "default": "Off",
+      "description": "Color Chrome Effect intensity."
+    },
+    "color_chrome_fx_blue": {
+      "type": "string",
+      "enum": ["Off", "Weak", "Strong"],
+      "default": "Off",
+      "description": "Color Chrome FX Blue intensity."
+    }
+  },
+  "required": ["preset_name", "base_simulation"],
+  "additionalProperties": false
+}

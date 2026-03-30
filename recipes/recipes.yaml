@@ -1,0 +1,492 @@
+# ──────────────────────────────────────────────────────────────
+# Fujifilm Film Simulation Recipe Database
+# Community-derived configurations for the fuji2lr converter.
+# ──────────────────────────────────────────────────────────────
+
+recipes:
+
+  - preset_name: "Kodachrome 64"
+    base_simulation: "Classic Chrome"
+    sensor_generation: "X-Trans IV"
+    dynamic_range: 200
+    white_balance:
+      mode: "Daylight"
+      shift_red: 2
+      shift_blue: -5
+    tone_curve:
+      highlights: 0
+      shadows: 0
+    color: 2
+    sharpness: 1
+    noise_reduction: -4
+    clarity: 0
+    grain_effect:
+      roughness: "Weak"
+      size: "Small"
+    color_chrome_effect: "Strong"
+    color_chrome_fx_blue: "Off"
+
+  - preset_name: "Kodak Portra 400"
+    base_simulation: "Classic Chrome"
+    sensor_generation: "X-Trans IV"
+    dynamic_range: "Auto"
+    white_balance:
+      mode: "Daylight"
+      shift_red: 3
+      shift_blue: -5
+    tone_curve:
+      highlights: -1
+      shadows: -2
+    color: 2
+    sharpness: -2
+    noise_reduction: -4
+    clarity: 0
+    grain_effect:
+      roughness: "Strong"
+      size: "Small"
+    color_chrome_effect: "Strong"
+    color_chrome_fx_blue: "Off"
+
+  - preset_name: "Kodachrome II"
+    base_simulation: "Classic Chrome"
+    sensor_generation: "X-Trans IV"
+    dynamic_range: 200
+    white_balance:
+      mode: "Auto"
+      shift_red: 3
+      shift_blue: -4
+    tone_curve:
+      highlights: 1
+      shadows: 2
+    color: 1
+    sharpness: 1
+    noise_reduction: -4
+    clarity: 0
+    grain_effect:
+      roughness: "Weak"
+      size: "Small"
+    color_chrome_effect: "Strong"
+    color_chrome_fx_blue: "Off"
+
+  - preset_name: "Kodak Gold v2"
+    base_simulation: "Classic Chrome"
+    sensor_generation: "X-Trans IV"
+    dynamic_range: 200
+    white_balance:
+      mode: "Kelvin"
+      temperature: 5800
+      shift_red: 2
+      shift_blue: 4
+    tone_curve:
+      highlights: 0
+      shadows: -1
+    color: -1
+    sharpness: -1
+    noise_reduction: -4
+    clarity: 0
+    grain_effect:
+      roughness: "Strong"
+      size: "Large"
+    color_chrome_effect: "Weak"
+    color_chrome_fx_blue: "Off"
+
+  - preset_name: "Classic Negative Street"
+    base_simulation: "Classic Negative"
+    sensor_generation: "X-Trans IV"
+    dynamic_range: 200
+    white_balance:
+      mode: "Auto"
+      shift_red: 4
+      shift_blue: -4
+    tone_curve:
+      highlights: 1
+      shadows: 0
+    color: 3
+    sharpness: 0
+    noise_reduction: -4
+    clarity: 2
+    grain_effect:
+      roughness: "Weak"
+      size: "Large"
+    color_chrome_effect: "Weak"
+    color_chrome_fx_blue: "Off"
+
+  - preset_name: "Velvia Landscape"
+    base_simulation: "Velvia"
+    sensor_generation: "X-Trans IV"
+    dynamic_range: 200
+    white_balance:
+      mode: "Daylight"
+      shift_red: 0
+      shift_blue: 0
+    tone_curve:
+      highlights: 0
+      shadows: 1
+    color: 3
+    sharpness: 2
+    noise_reduction: -2
+    clarity: 3
+    grain_effect:
+      roughness: "Off"
+      size: "Small"
+    color_chrome_effect: "Strong"
+    color_chrome_fx_blue: "Strong"
+
+  - preset_name: "Astia Portrait"
+    base_simulation: "Astia"
+    sensor_generation: "X-Trans IV"
+    dynamic_range: 100
+    white_balance:
+      mode: "Auto"
+      shift_red: 1
+      shift_blue: -2
+    tone_curve:
+      highlights: -1
+      shadows: 1
+    color: 0
+    sharpness: -1
+    noise_reduction: -2
+    clarity: 0
+    grain_effect:
+      roughness: "Off"
+      size: "Small"
+    color_chrome_effect: "Off"
+    color_chrome_fx_blue: "Off"
+
+  - preset_name: "Eterna Cinematic"
+    base_simulation: "Eterna"
+    sensor_generation: "X-Trans IV"
+    dynamic_range: 200
+    white_balance:
+      mode: "Daylight"
+      shift_red: 0
+      shift_blue: 2
+    tone_curve:
+      highlights: -1
+      shadows: -1
+    color: -2
+    sharpness: -2
+    noise_reduction: -4
+    clarity: 0
+    grain_effect:
+      roughness: "Off"
+      size: "Small"
+    color_chrome_effect: "Weak"
+    color_chrome_fx_blue: "Off"
+
+  - preset_name: "Eterna Bleach Bypass Grit"
+    base_simulation: "Eterna Bleach Bypass"
+    sensor_generation: "X-Trans IV"
+    dynamic_range: 200
+    white_balance:
+      mode: "Daylight"
+      shift_red: 1
+      shift_blue: -1
+    tone_curve:
+      highlights: 1
+      shadows: -1
+    color: -3
+    sharpness: 1
+    noise_reduction: -4
+    clarity: 3
+    grain_effect:
+      roughness: "Strong"
+      size: "Large"
+    color_chrome_effect: "Off"
+    color_chrome_fx_blue: "Off"
+
+  - preset_name: "Acros Street Mono"
+    base_simulation: "Acros"
+    sensor_generation: "X-Trans IV"
+    dynamic_range: 200
+    white_balance:
+      mode: "Daylight"
+      shift_red: 0
+      shift_blue: 0
+    tone_curve:
+      highlights: 1
+      shadows: 1
+    color: 0
+    sharpness: 2
+    noise_reduction: -4
+    clarity: 2
+    grain_effect:
+      roughness: "Strong"
+      size: "Small"
+    color_chrome_effect: "Off"
+    color_chrome_fx_blue: "Off"
+
+  - preset_name: "Acros Red Dramatic"
+    base_simulation: "Acros+R"
+    sensor_generation: "X-Trans IV"
+    dynamic_range: 200
+    white_balance:
+      mode: "Daylight"
+      shift_red: 0
+      shift_blue: 0
+    tone_curve:
+      highlights: 2
+      shadows: -1
+    color: 0
+    sharpness: 1
+    noise_reduction: -4
+    clarity: 3
+    grain_effect:
+      roughness: "Strong"
+      size: "Large"
+    color_chrome_effect: "Off"
+    color_chrome_fx_blue: "Off"
+
+  - preset_name: "Nostalgic Negative Warm"
+    base_simulation: "Nostalgic Negative"
+    sensor_generation: "X-Trans V"
+    dynamic_range: 200
+    white_balance:
+      mode: "Daylight"
+      shift_red: 2
+      shift_blue: -3
+    tone_curve:
+      highlights: 0
+      shadows: 1
+    color: 1
+    sharpness: -1
+    noise_reduction: -4
+    clarity: 0
+    grain_effect:
+      roughness: "Weak"
+      size: "Small"
+    color_chrome_effect: "Weak"
+    color_chrome_fx_blue: "Off"
+
+  - preset_name: "Reala Ace Clean"
+    base_simulation: "Reala Ace"
+    sensor_generation: "X-Trans V"
+    dynamic_range: 100
+    white_balance:
+      mode: "Auto"
+      shift_red: 0
+      shift_blue: 0
+    tone_curve:
+      highlights: 0
+      shadows: 0
+    color: 0
+    sharpness: 0
+    noise_reduction: 0
+    clarity: 0
+    grain_effect:
+      roughness: "Off"
+      size: "Small"
+    color_chrome_effect: "Off"
+    color_chrome_fx_blue: "Off"
+
+  # ── Baseline presets for remaining simulations ──────────────────────────
+
+  - preset_name: "Provia Standard"
+    base_simulation: "Provia"
+    sensor_generation: "X-Trans IV"
+    dynamic_range: 100
+    white_balance:
+      mode: "Auto"
+      shift_red: 0
+      shift_blue: 0
+    tone_curve:
+      highlights: 0
+      shadows: 0
+    color: 0
+    sharpness: 0
+    noise_reduction: 0
+    clarity: 0
+    grain_effect:
+      roughness: "Off"
+      size: "Small"
+    color_chrome_effect: "Off"
+    color_chrome_fx_blue: "Off"
+
+  - preset_name: "Pro Neg Hi"
+    base_simulation: "Pro Neg. Hi"
+    sensor_generation: "X-Trans IV"
+    dynamic_range: 100
+    white_balance:
+      mode: "Auto"
+      shift_red: 0
+      shift_blue: 0
+    tone_curve:
+      highlights: 1
+      shadows: 1
+    color: 0
+    sharpness: 0
+    noise_reduction: 0
+    clarity: 0
+    grain_effect:
+      roughness: "Off"
+      size: "Small"
+    color_chrome_effect: "Off"
+    color_chrome_fx_blue: "Off"
+
+  - preset_name: "Pro Neg Std"
+    base_simulation: "Pro Neg. Std"
+    sensor_generation: "X-Trans IV"
+    dynamic_range: 100
+    white_balance:
+      mode: "Auto"
+      shift_red: 0
+      shift_blue: 0
+    tone_curve:
+      highlights: 0
+      shadows: 0
+    color: 0
+    sharpness: 0
+    noise_reduction: 0
+    clarity: 0
+    grain_effect:
+      roughness: "Off"
+      size: "Small"
+    color_chrome_effect: "Off"
+    color_chrome_fx_blue: "Off"
+
+  - preset_name: "Acros Yellow Filter"
+    base_simulation: "Acros+Ye"
+    sensor_generation: "X-Trans IV"
+    dynamic_range: 100
+    white_balance:
+      mode: "Auto"
+      shift_red: 0
+      shift_blue: 0
+    tone_curve:
+      highlights: 0
+      shadows: 0
+    color: 0
+    sharpness: 0
+    noise_reduction: 0
+    clarity: 0
+    grain_effect:
+      roughness: "Off"
+      size: "Small"
+    color_chrome_effect: "Off"
+    color_chrome_fx_blue: "Off"
+
+  - preset_name: "Acros Green Filter"
+    base_simulation: "Acros+G"
+    sensor_generation: "X-Trans IV"
+    dynamic_range: 100
+    white_balance:
+      mode: "Auto"
+      shift_red: 0
+      shift_blue: 0
+    tone_curve:
+      highlights: 0
+      shadows: 0
+    color: 0
+    sharpness: 0
+    noise_reduction: 0
+    clarity: 0
+    grain_effect:
+      roughness: "Off"
+      size: "Small"
+    color_chrome_effect: "Off"
+    color_chrome_fx_blue: "Off"
+
+  - preset_name: "Monochrome"
+    base_simulation: "Monochrome"
+    sensor_generation: "X-Trans IV"
+    dynamic_range: 100
+    white_balance:
+      mode: "Auto"
+      shift_red: 0
+      shift_blue: 0
+    tone_curve:
+      highlights: 0
+      shadows: 0
+    color: 0
+    sharpness: 0
+    noise_reduction: 0
+    clarity: 0
+    grain_effect:
+      roughness: "Off"
+      size: "Small"
+    color_chrome_effect: "Off"
+    color_chrome_fx_blue: "Off"
+
+  - preset_name: "Monochrome Yellow Filter"
+    base_simulation: "Monochrome+Ye"
+    sensor_generation: "X-Trans IV"
+    dynamic_range: 100
+    white_balance:
+      mode: "Auto"
+      shift_red: 0
+      shift_blue: 0
+    tone_curve:
+      highlights: 0
+      shadows: 0
+    color: 0
+    sharpness: 0
+    noise_reduction: 0
+    clarity: 0
+    grain_effect:
+      roughness: "Off"
+      size: "Small"
+    color_chrome_effect: "Off"
+    color_chrome_fx_blue: "Off"
+
+  - preset_name: "Monochrome Red Filter"
+    base_simulation: "Monochrome+R"
+    sensor_generation: "X-Trans IV"
+    dynamic_range: 100
+    white_balance:
+      mode: "Auto"
+      shift_red: 0
+      shift_blue: 0
+    tone_curve:
+      highlights: 0
+      shadows: 0
+    color: 0
+    sharpness: 0
+    noise_reduction: 0
+    clarity: 0
+    grain_effect:
+      roughness: "Off"
+      size: "Small"
+    color_chrome_effect: "Off"
+    color_chrome_fx_blue: "Off"
+
+  - preset_name: "Monochrome Green Filter"
+    base_simulation: "Monochrome+G"
+    sensor_generation: "X-Trans IV"
+    dynamic_range: 100
+    white_balance:
+      mode: "Auto"
+      shift_red: 0
+      shift_blue: 0
+    tone_curve:
+      highlights: 0
+      shadows: 0
+    color: 0
+    sharpness: 0
+    noise_reduction: 0
+    clarity: 0
+    grain_effect:
+      roughness: "Off"
+      size: "Small"
+    color_chrome_effect: "Off"
+    color_chrome_fx_blue: "Off"
+
+  - preset_name: "Sepia"
+    base_simulation: "Sepia"
+    sensor_generation: "X-Trans IV"
+    dynamic_range: 100
+    white_balance:
+      mode: "Auto"
+      shift_red: 0
+      shift_blue: 0
+    tone_curve:
+      highlights: 0
+      shadows: 0
+    color: 0
+    sharpness: 0
+    noise_reduction: 0
+    clarity: 0
+    grain_effect:
+      roughness: "Off"
+      size: "Small"
+    color_chrome_effect: "Off"
+    color_chrome_fx_blue: "Off"
