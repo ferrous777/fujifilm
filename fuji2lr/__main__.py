@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import re
 import sys
+import zipfile
 from pathlib import Path
 
 from fuji2lr import __version__
@@ -136,20 +137,30 @@ def main(argv: list[str] | None = None) -> int:
 
         crs = compute_develop_settings(recipe)
 
+        group = recipe.get("group", args.group)
+
         xmp = render_xmp(
             preset_name=name,
             camera_profile=profile,
             crs=crs,
-            group=args.group,
+            group=group,
             version=__version__,
         )
 
-        filename = f"{_safe_filename(name)}.xmp"
+        filename = f"{name}.xmp"
         out_path = write_xmp(xmp, args.output / filename)
         generated.append(out_path)
         print(f"  ✓ {name} → {out_path}")
 
     print(f"\nGenerated {len(generated)} preset(s) in {args.output.resolve()}")
+
+    # ── Package into zip ───────────────────────────────────────────────
+    zip_path = args.output / "Fuji2LR_Presets.zip"
+    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
+        for xmp_path in generated:
+            zf.write(xmp_path, xmp_path.name)
+    print(f"  📦 {zip_path}")
+
     return 0
 
 

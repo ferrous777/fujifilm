@@ -120,6 +120,35 @@ _GRAIN_SIZE: dict[str, int] = {"Small": 25, "Large": 60}
 _GRAIN_FREQUENCY: dict[str, int] = {"Off": 0, "Weak": 40, "Strong": 70}
 
 
+# ── Monochrome / Grayscale ─────────────────────────────────────────────────
+# When LR can't apply Fuji camera-matching profiles (e.g. in LR CC or with
+# non-Fuji files), we force grayscale conversion with appropriate mixer
+# values to emulate the colour-filter behaviour.
+
+_GRAYSCALE_MIX_DEFAULT = {
+    "Red": 0, "Orange": 0, "Yellow": 0, "Green": 0,
+    "Aqua": 0, "Blue": 0, "Purple": 0, "Magenta": 0,
+}
+
+_GRAYSCALE_MIX: dict[str, dict[str, int]] = {
+    "Monochrome":      dict(_GRAYSCALE_MIX_DEFAULT),
+    "Monochrome+Ye":   {**_GRAYSCALE_MIX_DEFAULT, "Yellow": 40, "Green": 20, "Blue": -30},
+    "Monochrome+R":    {**_GRAYSCALE_MIX_DEFAULT, "Red": 50, "Orange": 30, "Green": -20, "Blue": -40},
+    "Monochrome+G":    {**_GRAYSCALE_MIX_DEFAULT, "Green": 50, "Yellow": 20, "Red": -20, "Blue": -20},
+    "Acros":           dict(_GRAYSCALE_MIX_DEFAULT),
+    "Acros+Ye":        {**_GRAYSCALE_MIX_DEFAULT, "Yellow": 40, "Green": 20, "Blue": -30},
+    "Acros+R":         {**_GRAYSCALE_MIX_DEFAULT, "Red": 50, "Orange": 30, "Green": -20, "Blue": -40},
+    "Acros+G":         {**_GRAYSCALE_MIX_DEFAULT, "Green": 50, "Yellow": 20, "Red": -20, "Blue": -20},
+    "Sepia":           dict(_GRAYSCALE_MIX_DEFAULT),
+}
+
+# Sepia toning via split toning.
+_SEPIA_SHADOW_HUE = 47
+_SEPIA_SHADOW_SAT = 40
+_SEPIA_HIGHLIGHT_HUE = 40
+_SEPIA_HIGHLIGHT_SAT = 25
+
+
 # ── Color Chrome Effects (HSL) ─────────────────────────────────────────────
 
 _CCE_LUMINANCE: dict[str, dict[str, int]] = {
@@ -187,6 +216,21 @@ def compute_develop_settings(recipe: dict[str, Any]) -> dict[str, Any]:
     else:
         crs["Vibrance"] = 0
         crs["Saturation"] = 0
+
+    # ── Monochrome conversion ─────────────────────────────────────────
+    sim = recipe["base_simulation"]
+    if mono:
+        crs["ConvertToGrayscale"] = "True"
+        mix = _GRAYSCALE_MIX.get(sim, _GRAYSCALE_MIX_DEFAULT)
+        for color, val in mix.items():
+            crs[f"GrayMixer{color}"] = val
+        # Sepia split toning.
+        if sim == "Sepia":
+            crs["SplitToningShadowHue"] = _SEPIA_SHADOW_HUE
+            crs["SplitToningShadowSaturation"] = _SEPIA_SHADOW_SAT
+            crs["SplitToningHighlightHue"] = _SEPIA_HIGHLIGHT_HUE
+            crs["SplitToningHighlightSaturation"] = _SEPIA_HIGHLIGHT_SAT
+            crs["SplitToningBalance"] = 0
 
     # ── Clarity ─────────────────────────────────────────────────────────
     clarity_raw = recipe.get("clarity", 0)

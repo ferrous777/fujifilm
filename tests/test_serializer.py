@@ -33,7 +33,7 @@ def test_output_is_valid_xml():
 
 def test_preset_name_in_output():
     xmp = render_xmp("My Preset", "Camera PROVIA/Standard", _minimal_crs())
-    assert 'crs:Name="My Preset"' in xmp
+    assert '<rdf:li xml:lang="x-default">My Preset</rdf:li>' in xmp
 
 
 def test_camera_profile_in_output():

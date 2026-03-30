@@ -40,8 +40,6 @@ _XMP_TEMPLATE = """\
    crs:ContactInfo=""
    crs:Version="15.4"
    crs:ProcessVersion="11.0"
-   crs:Name="{{ preset_name }}"
-   crs:Group="{{ group }}"
    crs:CameraProfile="{{ camera_profile }}"
 {%- if white_balance is defined %}
    crs:WhiteBalance="{{ white_balance }}"
@@ -72,13 +70,52 @@ _XMP_TEMPLATE = """\
    crs:GrainSize="{{ grain_size }}"
    crs:GrainFrequency="{{ grain_frequency }}"
 {%- endif %}
+{%- if convert_to_grayscale %}
+   crs:ConvertToGrayscale="True"
+{%- for color in hsl_colors %}
+   crs:GrayMixer{{ color }}="{{ gray_mixer[color] }}"
+{%- endfor %}
+{%- if split_toning %}
+   crs:SplitToningShadowHue="{{ split_toning.ShadowHue }}"
+   crs:SplitToningShadowSaturation="{{ split_toning.ShadowSaturation }}"
+   crs:SplitToningHighlightHue="{{ split_toning.HighlightHue }}"
+   crs:SplitToningHighlightSaturation="{{ split_toning.HighlightSaturation }}"
+   crs:SplitToningBalance="{{ split_toning.Balance }}"
+{%- endif %}
+{%- else %}
 {%- for color in hsl_colors %}
    crs:HueAdjustment{{ color }}="{{ hsl['HueAdjustment' + color] }}"
    crs:SaturationAdjustment{{ color }}="{{ hsl['SaturationAdjustment' + color] }}"
    crs:LuminanceAdjustment{{ color }}="{{ hsl['LuminanceAdjustment' + color] }}"
 {%- endfor %}
-   crs:HasSettings="True"
-  />
+{%- endif %}
+   crs:HasSettings="True">
+   <crs:Name>
+    <rdf:Alt>
+     <rdf:li xml:lang="x-default">{{ preset_name }}</rdf:li>
+    </rdf:Alt>
+   </crs:Name>
+   <crs:ShortName>
+    <rdf:Alt>
+     <rdf:li xml:lang="x-default"/>
+    </rdf:Alt>
+   </crs:ShortName>
+   <crs:SortName>
+    <rdf:Alt>
+     <rdf:li xml:lang="x-default"/>
+    </rdf:Alt>
+   </crs:SortName>
+   <crs:Group>
+    <rdf:Alt>
+     <rdf:li xml:lang="x-default">{{ group }}</rdf:li>
+    </rdf:Alt>
+   </crs:Group>
+   <crs:Description>
+    <rdf:Alt>
+     <rdf:li xml:lang="x-default"/>
+    </rdf:Alt>
+   </crs:Description>
+  </rdf:Description>
  </rdf:RDF>
 </x:xmpmeta>
 """
@@ -154,7 +191,21 @@ def render_xmp(
         "grain_frequency": crs.get("GrainFrequency", 0),
         "hsl_colors": _HSL_COLORS,
         "hsl": hsl,
+        "convert_to_grayscale": crs.get("ConvertToGrayscale") == "True",
+        "gray_mixer": {color: crs.get(f"GrayMixer{color}", 0)
+                       for color in _HSL_COLORS},
+        "split_toning": None,
     }
+
+    # Split toning (Sepia).
+    if "SplitToningShadowHue" in crs:
+        context["split_toning"] = {
+            "ShadowHue": crs["SplitToningShadowHue"],
+            "ShadowSaturation": crs["SplitToningShadowSaturation"],
+            "HighlightHue": crs["SplitToningHighlightHue"],
+            "HighlightSaturation": crs["SplitToningHighlightSaturation"],
+            "Balance": crs.get("SplitToningBalance", 0),
+        }
 
     # Optional tags — only include if present.
     if "WhiteBalance" in crs:

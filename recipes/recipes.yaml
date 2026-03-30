@@ -5,20 +5,76 @@
 
 recipes:
 
+  # ════════════════════════════════════════════════════════════════════════
+  #  KODAK SLIDE FILMS (Reversal / Chrome)
+  # ════════════════════════════════════════════════════════════════════════
+
+  # Kodachrome 25 — The king of slide film. ISO 25, ultra-fine grain,
+  # legendary saturated reds/blues, deep blacks, warm midtones.
+  # K-14 process gave it unmatched archival color stability.
+  - preset_name: "Kodachrome 25"
+    group: "Fuji2LR — Kodak"
+    base_simulation: "Classic Chrome"
+    sensor_generation: "X-Trans IV"
+    dynamic_range: 200
+    white_balance:
+      mode: "Daylight"
+      shift_red: 3
+      shift_blue: -6
+    tone_curve:
+      highlights: 1
+      shadows: 1
+    color: 3
+    sharpness: 2
+    noise_reduction: -4
+    clarity: 1
+    grain_effect:
+      roughness: "Off"
+      size: "Small"
+    color_chrome_effect: "Strong"
+    color_chrome_fx_blue: "Weak"
+
+  # Kodachrome 64 — The workhorse Kodachrome. Rich saturated colors,
+  # punchy contrast, iconic warm rendering. Deep blue skies, vivid reds.
   - preset_name: "Kodachrome 64"
+    group: "Fuji2LR — Kodak"
+    base_simulation: "Classic Chrome"
+    sensor_generation: "X-Trans IV"
+    dynamic_range: 200
+    white_balance:
+      mode: "Daylight"
+      shift_red: 3
+      shift_blue: -5
+    tone_curve:
+      highlights: 1
+      shadows: 1
+    color: 3
+    sharpness: 1
+    noise_reduction: -4
+    clarity: 1
+    grain_effect:
+      roughness: "Weak"
+      size: "Small"
+    color_chrome_effect: "Strong"
+    color_chrome_fx_blue: "Weak"
+
+  # Kodachrome 200 — Higher speed Kodachrome, slightly more grain,
+  # a touch less saturated than K64 but still punchy. Good for action.
+  - preset_name: "Kodachrome 200"
+    group: "Fuji2LR — Kodak"
     base_simulation: "Classic Chrome"
     sensor_generation: "X-Trans IV"
     dynamic_range: 200
     white_balance:
       mode: "Daylight"
       shift_red: 2
-      shift_blue: -5
+      shift_blue: -4
     tone_curve:
       highlights: 0
-      shadows: 0
+      shadows: 1
     color: 2
-    sharpness: 1
-    noise_reduction: -4
+    sharpness: 0
+    noise_reduction: -3
     clarity: 0
     grain_effect:
       roughness: "Weak"
@@ -26,38 +82,20 @@ recipes:
     color_chrome_effect: "Strong"
     color_chrome_fx_blue: "Off"
 
-  - preset_name: "Kodak Portra 400"
-    base_simulation: "Classic Chrome"
+  # Ektachrome E100 — Modern reformulation. Fine grain, moderate saturation,
+  # neutral-to-cool tones, excellent for scanning. Clean and precise.
+  - preset_name: "Ektachrome E100"
+    group: "Fuji2LR — Kodak"
+    base_simulation: "Provia"
     sensor_generation: "X-Trans IV"
-    dynamic_range: "Auto"
+    dynamic_range: 100
     white_balance:
       mode: "Daylight"
-      shift_red: 3
-      shift_blue: -5
+      shift_red: 0
+      shift_blue: -2
     tone_curve:
-      highlights: -1
-      shadows: -2
-    color: 2
-    sharpness: -2
-    noise_reduction: -4
-    clarity: 0
-    grain_effect:
-      roughness: "Strong"
-      size: "Small"
-    color_chrome_effect: "Strong"
-    color_chrome_fx_blue: "Off"
-
-  - preset_name: "Kodachrome II"
-    base_simulation: "Classic Chrome"
-    sensor_generation: "X-Trans IV"
-    dynamic_range: 200
-    white_balance:
-      mode: "Auto"
-      shift_red: 3
-      shift_blue: -4
-    tone_curve:
-      highlights: 1
-      shadows: 2
+      highlights: 0
+      shadows: 0
     color: 1
     sharpness: 1
     noise_reduction: -4
@@ -65,24 +103,128 @@ recipes:
     grain_effect:
       roughness: "Weak"
       size: "Small"
-    color_chrome_effect: "Strong"
-    color_chrome_fx_blue: "Off"
+    color_chrome_effect: "Weak"
+    color_chrome_fx_blue: "Weak"
 
-  - preset_name: "Kodak Gold v2"
-    base_simulation: "Classic Chrome"
+  # Ektachrome E100VS — Vivid Saturation variant. Punchier colors than
+  # standard E100, excellent for landscapes and product photography.
+  - preset_name: "Ektachrome E100VS"
+    group: "Fuji2LR — Kodak"
+    base_simulation: "Velvia"
     sensor_generation: "X-Trans IV"
     dynamic_range: 200
     white_balance:
-      mode: "Kelvin"
-      temperature: 5800
+      mode: "Daylight"
+      shift_red: 1
+      shift_blue: -3
+    tone_curve:
+      highlights: 0
+      shadows: 1
+    color: 3
+    sharpness: 1
+    noise_reduction: -4
+    clarity: 1
+    grain_effect:
+      roughness: "Weak"
+      size: "Small"
+    color_chrome_effect: "Strong"
+    color_chrome_fx_blue: "Strong"
+
+  # ════════════════════════════════════════════════════════════════════════
+  #  KODAK PROFESSIONAL COLOR NEGATIVE FILMS (Portra / Ektar)
+  # ════════════════════════════════════════════════════════════════════════
+
+  # Portra 160 — Ultra-fine grain, natural colors, very low contrast.
+  # The go-to for studio portraits, weddings, fashion. Beautiful skin tones,
+  # pastel-like quality, wide exposure latitude.
+  - preset_name: "Kodak Portra 160"
+    group: "Fuji2LR — Kodak"
+    base_simulation: "Astia"
+    sensor_generation: "X-Trans IV"
+    dynamic_range: 100
+    white_balance:
+      mode: "Daylight"
+      shift_red: 1
+      shift_blue: -2
+    tone_curve:
+      highlights: -1
+      shadows: 1
+    color: 0
+    sharpness: -1
+    noise_reduction: -4
+    clarity: 0
+    grain_effect:
+      roughness: "Off"
+      size: "Small"
+    color_chrome_effect: "Weak"
+    color_chrome_fx_blue: "Off"
+
+  # Portra 400 — The most popular professional film. Slightly warmer
+  # than Portra 160, finer grain than you'd expect at 400. Gorgeous skin
+  # tones, excellent latitude. Slightly higher contrast than 160.
+  - preset_name: "Kodak Portra 400"
+    group: "Fuji2LR — Kodak"
+    base_simulation: "Astia"
+    sensor_generation: "X-Trans IV"
+    dynamic_range: "Auto"
+    white_balance:
+      mode: "Daylight"
       shift_red: 2
-      shift_blue: 4
+      shift_blue: -3
+    tone_curve:
+      highlights: -1
+      shadows: 0
+    color: 1
+    sharpness: -1
+    noise_reduction: -4
+    clarity: 0
+    grain_effect:
+      roughness: "Weak"
+      size: "Small"
+    color_chrome_effect: "Weak"
+    color_chrome_fx_blue: "Off"
+
+  # Portra 400 Pushed +1 — Popular technique for indoor/low-light work.
+  # Higher contrast, deeper shadows, slightly more grain.
+  - preset_name: "Kodak Portra 400 Pushed"
+    group: "Fuji2LR — Kodak"
+    base_simulation: "Astia"
+    sensor_generation: "X-Trans IV"
+    dynamic_range: 200
+    white_balance:
+      mode: "Daylight"
+      shift_red: 2
+      shift_blue: -3
     tone_curve:
       highlights: 0
       shadows: -1
-    color: -1
+    color: 1
     sharpness: -1
     noise_reduction: -4
+    clarity: 1
+    grain_effect:
+      roughness: "Strong"
+      size: "Small"
+    color_chrome_effect: "Weak"
+    color_chrome_fx_blue: "Off"
+
+  # Portra 800 — Low-light professional film. Warmer than 400,
+  # noticeable grain that adds character. Good exposure latitude.
+  - preset_name: "Kodak Portra 800"
+    group: "Fuji2LR — Kodak"
+    base_simulation: "Astia"
+    sensor_generation: "X-Trans IV"
+    dynamic_range: "Auto"
+    white_balance:
+      mode: "Daylight"
+      shift_red: 3
+      shift_blue: -3
+    tone_curve:
+      highlights: -1
+      shadows: -1
+    color: 1
+    sharpness: -2
+    noise_reduction: -3
     clarity: 0
     grain_effect:
       roughness: "Strong"
@@ -90,7 +232,339 @@ recipes:
     color_chrome_effect: "Weak"
     color_chrome_fx_blue: "Off"
 
+  # Ektar 100 — The world's finest grain color negative film.
+  # Ultra-vivid, hyper-saturated colors. Deep reds, electric blues.
+  # High contrast. Amazing for landscapes, terrible for skin tones.
+  - preset_name: "Kodak Ektar 100"
+    group: "Fuji2LR — Kodak"
+    base_simulation: "Velvia"
+    sensor_generation: "X-Trans IV"
+    dynamic_range: 200
+    white_balance:
+      mode: "Daylight"
+      shift_red: 1
+      shift_blue: -4
+    tone_curve:
+      highlights: 1
+      shadows: 1
+    color: 4
+    sharpness: 2
+    noise_reduction: -4
+    clarity: 2
+    grain_effect:
+      roughness: "Off"
+      size: "Small"
+    color_chrome_effect: "Strong"
+    color_chrome_fx_blue: "Strong"
+
+  # ════════════════════════════════════════════════════════════════════════
+  #  KODAK CONSUMER COLOR NEGATIVE FILMS
+  # ════════════════════════════════════════════════════════════════════════
+
+  # Gold 200 — Classic warm consumer film. Golden/amber cast,
+  # pleasant grain, saturated but not clinical. Nostalgic feel.
+  - preset_name: "Kodak Gold 200"
+    group: "Fuji2LR — Kodak"
+    base_simulation: "Classic Chrome"
+    sensor_generation: "X-Trans IV"
+    dynamic_range: 200
+    white_balance:
+      mode: "Kelvin"
+      temperature: 5900
+      shift_red: 3
+      shift_blue: 3
+    tone_curve:
+      highlights: 0
+      shadows: 0
+    color: 1
+    sharpness: 0
+    noise_reduction: -4
+    clarity: 0
+    grain_effect:
+      roughness: "Weak"
+      size: "Large"
+    color_chrome_effect: "Weak"
+    color_chrome_fx_blue: "Off"
+
+  # UltraMax 400 — Bright, vibrant consumer film. More saturated than
+  # Gold, slightly cooler. Great all-around film. Natural skin tones
+  # with vivid backgrounds.
+  - preset_name: "Kodak UltraMax 400"
+    group: "Fuji2LR — Kodak"
+    base_simulation: "Classic Chrome"
+    sensor_generation: "X-Trans IV"
+    dynamic_range: "Auto"
+    white_balance:
+      mode: "Daylight"
+      shift_red: 2
+      shift_blue: -2
+    tone_curve:
+      highlights: 0
+      shadows: 0
+    color: 2
+    sharpness: 0
+    noise_reduction: -3
+    clarity: 0
+    grain_effect:
+      roughness: "Weak"
+      size: "Small"
+    color_chrome_effect: "Weak"
+    color_chrome_fx_blue: "Off"
+
+  # ColorPlus 200 — Budget warm consumer film. More muted than Gold,
+  # older-era emulsion feel. Warm cast, medium grain.
+  - preset_name: "Kodak ColorPlus 200"
+    group: "Fuji2LR — Kodak"
+    base_simulation: "Classic Chrome"
+    sensor_generation: "X-Trans IV"
+    dynamic_range: 200
+    white_balance:
+      mode: "Kelvin"
+      temperature: 5700
+      shift_red: 2
+      shift_blue: 2
+    tone_curve:
+      highlights: 0
+      shadows: -1
+    color: 0
+    sharpness: -1
+    noise_reduction: -3
+    clarity: 0
+    grain_effect:
+      roughness: "Weak"
+      size: "Large"
+    color_chrome_effect: "Off"
+    color_chrome_fx_blue: "Off"
+
+  # ProImage 100 — Budget professional film. More saturated than Portra,
+  # neutral skin tones. Originally for hot climates (no cold storage needed).
+  - preset_name: "Kodak ProImage 100"
+    group: "Fuji2LR — Kodak"
+    base_simulation: "Classic Chrome"
+    sensor_generation: "X-Trans IV"
+    dynamic_range: 100
+    white_balance:
+      mode: "Daylight"
+      shift_red: 1
+      shift_blue: -2
+    tone_curve:
+      highlights: 0
+      shadows: 0
+    color: 2
+    sharpness: 0
+    noise_reduction: -4
+    clarity: 0
+    grain_effect:
+      roughness: "Off"
+      size: "Small"
+    color_chrome_effect: "Weak"
+    color_chrome_fx_blue: "Off"
+
+  # ════════════════════════════════════════════════════════════════════════
+  #  KODAK CINEMA FILMS (Vision3 / Motion Picture)
+  # ════════════════════════════════════════════════════════════════════════
+
+  # Vision3 50D — Daylight cinema film. Extremely fine grain, rich colors,
+  # gorgeous highlight handling. The base of CineStill 50D.
+  - preset_name: "Kodak Vision3 50D"
+    group: "Fuji2LR — Kodak"
+    base_simulation: "Eterna"
+    sensor_generation: "X-Trans IV"
+    dynamic_range: 100
+    white_balance:
+      mode: "Daylight"
+      shift_red: 1
+      shift_blue: -1
+    tone_curve:
+      highlights: -1
+      shadows: 1
+    color: 1
+    sharpness: 0
+    noise_reduction: -4
+    clarity: 0
+    grain_effect:
+      roughness: "Off"
+      size: "Small"
+    color_chrome_effect: "Weak"
+    color_chrome_fx_blue: "Weak"
+
+  # Vision3 500T — Tungsten-balanced cinema film. Warm/orange cast when
+  # shot in daylight. Rich shadows, cinematic highlight rolloff.
+  # The base of CineStill 800T.
+  - preset_name: "Kodak Vision3 500T"
+    group: "Fuji2LR — Kodak"
+    base_simulation: "Eterna"
+    sensor_generation: "X-Trans IV"
+    dynamic_range: 200
+    white_balance:
+      mode: "Incandescent"
+      shift_red: 2
+      shift_blue: 3
+    tone_curve:
+      highlights: -1
+      shadows: 0
+    color: 0
+    sharpness: -1
+    noise_reduction: -4
+    clarity: 0
+    grain_effect:
+      roughness: "Weak"
+      size: "Small"
+    color_chrome_effect: "Weak"
+    color_chrome_fx_blue: "Weak"
+
+  # ════════════════════════════════════════════════════════════════════════
+  #  KODAK BLACK & WHITE FILMS
+  # ════════════════════════════════════════════════════════════════════════
+
+  # Tri-X 400 — The definitive photojournalism B&W film since 1954.
+  # High contrast, punchy midtones, classic grain structure.
+  # Should feel gritty and immediate.
+  - preset_name: "Kodak Tri-X 400"
+    group: "Fuji2LR — Kodak"
+    base_simulation: "Acros"
+    sensor_generation: "X-Trans IV"
+    dynamic_range: 200
+    white_balance:
+      mode: "Daylight"
+      shift_red: 0
+      shift_blue: 0
+    tone_curve:
+      highlights: 2
+      shadows: 1
+    color: 0
+    sharpness: 1
+    noise_reduction: -4
+    clarity: 2
+    grain_effect:
+      roughness: "Strong"
+      size: "Small"
+    color_chrome_effect: "Off"
+    color_chrome_fx_blue: "Off"
+
+  # Tri-X 400 Pushed to 1600 — Classic push technique for street/concert
+  # photography. Very high contrast, crushed blacks, heavy grain.
+  - preset_name: "Kodak Tri-X Pushed 1600"
+    group: "Fuji2LR — Kodak"
+    base_simulation: "Acros"
+    sensor_generation: "X-Trans IV"
+    dynamic_range: 400
+    white_balance:
+      mode: "Daylight"
+      shift_red: 0
+      shift_blue: 0
+    tone_curve:
+      highlights: 3
+      shadows: -1
+    color: 0
+    sharpness: 2
+    noise_reduction: -4
+    clarity: 3
+    grain_effect:
+      roughness: "Strong"
+      size: "Large"
+    color_chrome_effect: "Off"
+    color_chrome_fx_blue: "Off"
+
+  # T-Max 100 — Modern fine-grain B&W. Tabular grain technology gives
+  # incredibly smooth tones and very fine grain. Scientific precision.
+  - preset_name: "Kodak T-Max 100"
+    group: "Fuji2LR — Kodak"
+    base_simulation: "Acros"
+    sensor_generation: "X-Trans IV"
+    dynamic_range: 100
+    white_balance:
+      mode: "Auto"
+      shift_red: 0
+      shift_blue: 0
+    tone_curve:
+      highlights: 0
+      shadows: 0
+    color: 0
+    sharpness: 2
+    noise_reduction: -2
+    clarity: 0
+    grain_effect:
+      roughness: "Off"
+      size: "Small"
+    color_chrome_effect: "Off"
+    color_chrome_fx_blue: "Off"
+
+  # T-Max 400 — Modern fast B&W. Finer grain than Tri-X at same speed,
+  # more neutral tonality, less gritty. Good for controlled work.
+  - preset_name: "Kodak T-Max 400"
+    group: "Fuji2LR — Kodak"
+    base_simulation: "Acros"
+    sensor_generation: "X-Trans IV"
+    dynamic_range: 200
+    white_balance:
+      mode: "Auto"
+      shift_red: 0
+      shift_blue: 0
+    tone_curve:
+      highlights: 1
+      shadows: 0
+    color: 0
+    sharpness: 1
+    noise_reduction: -3
+    clarity: 0
+    grain_effect:
+      roughness: "Weak"
+      size: "Small"
+    color_chrome_effect: "Off"
+    color_chrome_fx_blue: "Off"
+
+  # T-Max P3200 — Ultra high speed B&W for extreme low light.
+  # Very high contrast, heavy grain, dramatic.
+  - preset_name: "Kodak T-Max P3200"
+    group: "Fuji2LR — Kodak"
+    base_simulation: "Acros"
+    sensor_generation: "X-Trans IV"
+    dynamic_range: 400
+    white_balance:
+      mode: "Auto"
+      shift_red: 0
+      shift_blue: 0
+    tone_curve:
+      highlights: 2
+      shadows: -2
+    color: 0
+    sharpness: 0
+    noise_reduction: -4
+    clarity: 1
+    grain_effect:
+      roughness: "Strong"
+      size: "Large"
+    color_chrome_effect: "Off"
+    color_chrome_fx_blue: "Off"
+
+  # Double-X 5222 — Classic cinema B&W film since 1959.
+  # Used in Schindler's List, Raging Bull, etc. Medium contrast,
+  # beautiful midtones, timeless grain quality.
+  - preset_name: "Kodak Double-X"
+    group: "Fuji2LR — Kodak"
+    base_simulation: "Acros"
+    sensor_generation: "X-Trans IV"
+    dynamic_range: 200
+    white_balance:
+      mode: "Daylight"
+      shift_red: 0
+      shift_blue: 0
+    tone_curve:
+      highlights: 1
+      shadows: 0
+    color: 0
+    sharpness: 0
+    noise_reduction: -4
+    clarity: 1
+    grain_effect:
+      roughness: "Weak"
+      size: "Large"
+    color_chrome_effect: "Off"
+    color_chrome_fx_blue: "Off"
+
   - preset_name: "Classic Negative Street"
+    group: "Fuji2LR — Street"
     base_simulation: "Classic Negative"
     sensor_generation: "X-Trans IV"
     dynamic_range: 200
@@ -112,6 +586,7 @@ recipes:
     color_chrome_fx_blue: "Off"
 
   - preset_name: "Velvia Landscape"
+    group: "Fuji2LR — Landscape"
     base_simulation: "Velvia"
     sensor_generation: "X-Trans IV"
     dynamic_range: 200
@@ -133,6 +608,7 @@ recipes:
     color_chrome_fx_blue: "Strong"
 
   - preset_name: "Astia Portrait"
+    group: "Fuji2LR — Portrait"
     base_simulation: "Astia"
     sensor_generation: "X-Trans IV"
     dynamic_range: 100
@@ -154,6 +630,7 @@ recipes:
     color_chrome_fx_blue: "Off"
 
   - preset_name: "Eterna Cinematic"
+    group: "Fuji2LR — Cinematic"
     base_simulation: "Eterna"
     sensor_generation: "X-Trans IV"
     dynamic_range: 200
@@ -175,6 +652,7 @@ recipes:
     color_chrome_fx_blue: "Off"
 
   - preset_name: "Eterna Bleach Bypass Grit"
+    group: "Fuji2LR — Cinematic"
     base_simulation: "Eterna Bleach Bypass"
     sensor_generation: "X-Trans IV"
     dynamic_range: 200
@@ -196,6 +674,7 @@ recipes:
     color_chrome_fx_blue: "Off"
 
   - preset_name: "Acros Street Mono"
+    group: "Fuji2LR — Street"
     base_simulation: "Acros"
     sensor_generation: "X-Trans IV"
     dynamic_range: 200
@@ -217,6 +696,7 @@ recipes:
     color_chrome_fx_blue: "Off"
 
   - preset_name: "Acros Red Dramatic"
+    group: "Fuji2LR — Street"
     base_simulation: "Acros+R"
     sensor_generation: "X-Trans IV"
     dynamic_range: 200
@@ -238,6 +718,7 @@ recipes:
     color_chrome_fx_blue: "Off"
 
   - preset_name: "Nostalgic Negative Warm"
+    group: "Fuji2LR — Classic Film"
     base_simulation: "Nostalgic Negative"
     sensor_generation: "X-Trans V"
     dynamic_range: 200
@@ -259,6 +740,7 @@ recipes:
     color_chrome_fx_blue: "Off"
 
   - preset_name: "Reala Ace Clean"
+    group: "Fuji2LR — Classic Film"
     base_simulation: "Reala Ace"
     sensor_generation: "X-Trans V"
     dynamic_range: 100
@@ -282,6 +764,7 @@ recipes:
   # ── Baseline presets for remaining simulations ──────────────────────────
 
   - preset_name: "Provia Standard"
+    group: "Fuji2LR — Portrait"
     base_simulation: "Provia"
     sensor_generation: "X-Trans IV"
     dynamic_range: 100
@@ -303,6 +786,7 @@ recipes:
     color_chrome_fx_blue: "Off"
 
   - preset_name: "Pro Neg Hi"
+    group: "Fuji2LR — Portrait"
     base_simulation: "Pro Neg. Hi"
     sensor_generation: "X-Trans IV"
     dynamic_range: 100
@@ -324,6 +808,7 @@ recipes:
     color_chrome_fx_blue: "Off"
 
   - preset_name: "Pro Neg Std"
+    group: "Fuji2LR — Portrait"
     base_simulation: "Pro Neg. Std"
     sensor_generation: "X-Trans IV"
     dynamic_range: 100
@@ -345,6 +830,7 @@ recipes:
     color_chrome_fx_blue: "Off"
 
   - preset_name: "Acros Yellow Filter"
+    group: "Fuji2LR — Black & White"
     base_simulation: "Acros+Ye"
     sensor_generation: "X-Trans IV"
     dynamic_range: 100
@@ -366,6 +852,7 @@ recipes:
     color_chrome_fx_blue: "Off"
 
   - preset_name: "Acros Green Filter"
+    group: "Fuji2LR — Black & White"
     base_simulation: "Acros+G"
     sensor_generation: "X-Trans IV"
     dynamic_range: 100
@@ -387,6 +874,7 @@ recipes:
     color_chrome_fx_blue: "Off"
 
   - preset_name: "Monochrome"
+    group: "Fuji2LR — Black & White"
     base_simulation: "Monochrome"
     sensor_generation: "X-Trans IV"
     dynamic_range: 100
@@ -408,6 +896,7 @@ recipes:
     color_chrome_fx_blue: "Off"
 
   - preset_name: "Monochrome Yellow Filter"
+    group: "Fuji2LR — Black & White"
     base_simulation: "Monochrome+Ye"
     sensor_generation: "X-Trans IV"
     dynamic_range: 100
@@ -429,6 +918,7 @@ recipes:
     color_chrome_fx_blue: "Off"
 
   - preset_name: "Monochrome Red Filter"
+    group: "Fuji2LR — Black & White"
     base_simulation: "Monochrome+R"
     sensor_generation: "X-Trans IV"
     dynamic_range: 100
@@ -450,6 +940,7 @@ recipes:
     color_chrome_fx_blue: "Off"
 
   - preset_name: "Monochrome Green Filter"
+    group: "Fuji2LR — Black & White"
     base_simulation: "Monochrome+G"
     sensor_generation: "X-Trans IV"
     dynamic_range: 100
@@ -471,6 +962,7 @@ recipes:
     color_chrome_fx_blue: "Off"
 
   - preset_name: "Sepia"
+    group: "Fuji2LR — Black & White"
     base_simulation: "Sepia"
     sensor_generation: "X-Trans IV"
     dynamic_range: 100

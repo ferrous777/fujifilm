@@ -1,0 +1,20 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python -m fuji2lr recipes/recipes.yaml -o output/)",
+      "Bash(python3 -m fuji2lr recipes/recipes.yaml -o output/)",
+      "Bash(/Users/zacharyh/fujifilm/.venv/bin/python3 -m fuji2lr recipes/recipes.yaml -o output/)",
+      "Bash(rm -f Fuji2LR_Presets.zip)",
+      "Bash(zip ../Fuji2LR_Presets.zip *.xmp)",
+      "Bash(zipinfo /Users/zacharyh/fujifilm/Fuji2LR_Presets.zip)",
+      "Bash(rm -f \"/Users/zacharyh/fujifilm/Fuji2LR_Presets 2.zip\")",
+      "Bash(zip /Users/zacharyh/fujifilm/Fuji2LR_Presets.zip *.xmp)",
+      "Bash(rm -f /Users/zacharyh/fujifilm/Fuji2LR_Presets.zip)",
+      "Bash(zip -r ../Fuji2LR_Presets.zip \"Fuji2LR — Classic Film\" \"Fuji2LR — Portrait\" \"Fuji2LR — Street\" \"Fuji2LR — Landscape\" \"Fuji2LR — Cinematic\" \"Fuji2LR — Black & White\")",
+      "Bash(zipinfo \"/Users/zacharyh/Downloads/Ayitsphotography - ULTIMATE PRESET PACK \\(FILMS & SHOWS\\).zip\")",
+      "Read(//private/tmp/**)",
+      "Bash(unzip -o \"/Users/zacharyh/Downloads/Ayitsphotography - ULTIMATE PRESET PACK \\(FILMS & SHOWS\\).zip\" \"BARBIE.xmp\")",
+      "WebSearch"
+    ]
+  }
+}

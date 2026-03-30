@@ -152,6 +152,10 @@
       "enum": ["Off", "Weak", "Strong"],
       "default": "Off",
       "description": "Color Chrome FX Blue intensity."
+    },
+    "group": {
+      "type": "string",
+      "description": "Lightroom preset group/folder name. Overrides the CLI --group flag for this recipe."
     }
   },
   "required": ["preset_name", "base_simulation"],
