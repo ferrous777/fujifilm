@@ -1,16 +1,5 @@
-# Python
-__pycache__/
-*.py[cod]
-*$py.class
-*.egg-info/
-*.egg
-dist/
-build/
-*.whl
-
-# Virtual environment
-.venv/
-venv/
+# Rust
+/target/
 
 # IDE
 .vscode/
@@ -21,6 +10,3 @@ venv/
 # OS
 .DS_Store
 Thumbs.db
-
-# pytest
-.pytest_cache/
