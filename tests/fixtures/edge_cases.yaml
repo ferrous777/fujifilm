@@ -1,0 +1,30 @@
+recipes:
+- preset_name: Sepia <Test> & "q" 'x'
+  base_simulation: Sepia
+  sensor_generation: X-Trans III
+  clarity: 3
+  white_balance:
+    mode: Kelvin
+    temperature: 3200
+    shift_red: -2
+    shift_blue: 4
+  dynamic_range: Auto
+- preset_name: Minimal
+  base_simulation: Provia
+- preset_name: V blue
+  base_simulation: Velvia
+  sensor_generation: X-Trans V
+  dynamic_range: 400
+  color_chrome_fx_blue: Strong
+  grain_effect:
+    roughness: Strong
+    size: Large
+  sharpness: -4
+  noise_reduction: 4
+  clarity: -5
+  white_balance:
+    mode: Shade
+- preset_name: Mono G
+  base_simulation: Monochrome+G
+  color: 4
+  color_chrome_effect: Strong

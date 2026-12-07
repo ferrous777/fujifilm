@@ -18,62 +18,64 @@ The conversion handles:
 
 ## Installation
 
+fuji2lr is a single Rust command-line tool. With [Rust](https://rustup.rs) installed:
+
 ```bash
-# Create and activate a virtual environment
-python -m venv .venv
-source .venv/bin/activate   # Windows: .venv\Scripts\activate
+# Install the fuji2lr command from GitHub
+cargo install --git https://github.com/ferrous777/fujifilm
 
-# Install dependencies
-pip install -r requirements.txt
-
-# (Optional) Install as a CLI command
-pip install -e .
+# Or build from a clone
+git clone https://github.com/ferrous777/fujifilm
+cd fujifilm
+cargo build --release   # binary at target/release/fuji2lr
 ```
-
-After `pip install -e .` the `fuji2lr` command is available globally in your venv. Without it, use `python -m fuji2lr` instead.
 
 ## Usage
 
 ### Convert all recipes in a file
 
 ```bash
-python -m fuji2lr recipes/recipes.yaml -o output/
+fuji2lr recipes/recipes.yaml -o output/
 ```
 
 ### Convert a single recipe by name
 
 ```bash
-python -m fuji2lr recipes/recipes.yaml --name "Kodachrome 64" -o output/
+fuji2lr recipes/recipes.yaml --name "Kodachrome 64" -o output/
 ```
 
 ### List available recipes
 
 ```bash
-python -m fuji2lr recipes/recipes.yaml --list
+fuji2lr recipes/recipes.yaml --list
 ```
 
 ### Set the Lightroom preset group name
 
 ```bash
-python -m fuji2lr recipes/recipes.yaml -o output/ --group "My Film Looks"
+fuji2lr recipes/recipes.yaml -o output/ --group "My Film Looks"
 ```
+
+A recipe's own `group` setting takes priority over `--group`.
 
 ### Full options
 
 ```
-usage: fuji2lr [-h] [-o OUTPUT] [--name NAME] [--group GROUP] [--list] [-v]
-               recipe_file
+Usage: fuji2lr [OPTIONS] <RECIPE_FILE>
 
-positional arguments:
-  recipe_file     Path to a YAML file containing recipe definitions.
+Arguments:
+  <RECIPE_FILE>  Path to a YAML file containing recipe definitions
 
-options:
-  -o, --output    Output directory for .xmp files (default: ./output)
-  --name          Generate only the preset with this name
-  --group         Lightroom preset group/folder name (default: Fuji2LR)
-  --list          List available recipe names and exit
-  -v, --version   Show version and exit
+Options:
+  -o, --output <OUTPUT>  Output directory for generated .xmp files [default: output]
+      --name <NAME>      Generate only the preset with this name
+      --group <GROUP>    Lightroom preset group/folder name [default: Fuji2LR]
+      --list             List available recipe names and exit
+  -v, --version          Show version and exit
+  -h, --help             Print help
 ```
+
+Every run also writes `Fuji2LR_Presets.zip` with all generated presets into the output directory.
 
 ## Recipe YAML format
 
@@ -110,47 +112,32 @@ See `examples/custom_recipe.yaml` for a fully annotated template.
 
 | Name | Adobe Profile |
 |---|---|
-| `Provia` | Camera PROVIA/STANDARD |
-| `Velvia` | Camera Velvia/VIVID |
-| `Astia` | Camera ASTIA/SOFT |
+| `Provia` | Camera PROVIA/Standard |
+| `Velvia` | Camera Velvia/Vivid |
+| `Astia` | Camera ASTIA/Soft |
 | `Classic Chrome` | Camera CLASSIC CHROME |
-| `Classic Negative` | Camera CLASSIC Neg. |
+| `Classic Negative` | Camera CLASSIC Neg |
 | `Pro Neg. Hi` | Camera PRO Neg. Hi |
 | `Pro Neg. Std` | Camera PRO Neg. Std |
-| `Eterna` | Camera ETERNA/CINEMA |
-| `Eterna Bleach Bypass` | Camera ETERNA BLEACH BYPASS |
+| `Eterna` | Camera ETERNA/Cinema |
+| `Eterna Bleach Bypass` | Camera BLEACH BYPASS |
 | `Reala Ace` | Camera REALA ACE |
-| `Nostalgic Negative` | Camera NOSTALGIC Neg. |
+| `Nostalgic Negative` | Camera NOSTALGIC Neg |
 | `Acros` | Camera ACROS |
 | `Acros+Ye` / `Acros+R` / `Acros+G` | Camera ACROS+Ye/R/G FILTER |
 | `Monochrome` | Camera MONOCHROME |
 | `Monochrome+Ye` / `Monochrome+R` / `Monochrome+G` | Camera MONOCHROME+Ye/R/G FILTER |
+| `Sepia` | Camera Sepia |
 
 ## Included recipes
 
-`recipes/recipes.yaml` ships with 13 ready-to-use recipes:
-
-| Recipe | Base | Sensor |
-|---|---|---|
-| Kodachrome 64 | Classic Chrome | X-Trans IV |
-| Kodak Portra 400 | Classic Chrome | X-Trans IV |
-| Kodachrome II | Classic Chrome | X-Trans IV |
-| Kodak Gold v2 | Classic Chrome | X-Trans IV |
-| Classic Negative Street | Classic Negative | X-Trans IV |
-| Velvia Landscape | Velvia | X-Trans IV |
-| Astia Portrait | Astia | X-Trans IV |
-| Eterna Cinematic | Eterna | X-Trans IV |
-| Eterna Bleach Bypass Grit | Eterna Bleach Bypass | X-Trans IV |
-| Acros Street Mono | Acros | X-Trans IV |
-| Acros Red Dramatic | Acros+R | X-Trans IV |
-| Nostalgic Negative Warm | Nostalgic Negative | X-Trans V |
-| Reala Ace Clean | Reala Ace | X-Trans V |
+`recipes/recipes.yaml` ships with 41 ready-to-use recipes: Kodachrome, Ektachrome, Portra, Ektar, Gold, UltraMax, ColorPlus, ProImage, Vision3, Tri-X, T-Max and Double-X emulations, plus a baseline preset for every Fujifilm film simulation. Run `fuji2lr recipes/recipes.yaml --list` to see them all.
 
 ## Importing into Lightroom
 
 1. Generate your presets:
    ```bash
-   python -m fuji2lr recipes/recipes.yaml -o output/
+   fuji2lr recipes/recipes.yaml -o output/
    ```
 2. Open Lightroom Classic → **Edit → Preferences → Presets**
 3. Click **Show Lightroom Develop Presets**
@@ -207,20 +194,36 @@ The Fujifilm R/B shift grid is rotated ~45° relative to Lightroom's Temperature
 
 ```
 fujifilm/
-├── fuji2lr/
-│   ├── __init__.py        # Package version
-│   ├── __main__.py        # CLI entry point (argparse)
-│   ├── ingest.py          # YAML loading + JSON schema validation
-│   ├── mapping.py         # Fujifilm → Lightroom value mapping engine
-│   ├── profiles.py        # Simulation → Adobe profile name resolver
-│   └── serializer.py      # Jinja2 XMP template renderer + file writer
+├── src/
+│   ├── main.rs            # Command-line interface
+│   ├── lib.rs             # Library entry point
+│   ├── recipe.rs          # YAML loading and validation
+│   ├── mapping.rs         # Fujifilm → Lightroom value mapping
+│   ├── profiles.rs        # Simulation → Adobe profile names
+│   └── xmp.rs             # XMP preset rendering and writing
+├── tests/
+│   ├── parity.rs          # Byte-for-byte check against the original Python output
+│   ├── validation.rs      # Recipe validation
+│   ├── cli.rs             # End-to-end command-line tests
+│   └── fixtures/
 ├── schema/
-│   └── recipe_schema.json # JSON Schema for recipe validation
+│   └── recipe_schema.json # JSON Schema for editor validation of recipe files
 ├── recipes/
-│   └── recipes.yaml       # Built-in community recipes
+│   └── recipes.yaml       # Built-in recipes
 ├── examples/
 │   └── custom_recipe.yaml # Fully annotated recipe template
-├── output/                # Generated .xmp files (git-ignored)
-├── requirements.txt
-└── pyproject.toml
+├── tools/
+│   └── lr_compare.py      # Lightroom API comparison tool (Python; not yet ported)
+├── output/                # Generated .xmp files and Fuji2LR_Presets.zip
+└── Cargo.toml
 ```
+
+## Development
+
+```bash
+cargo test                                 # all tests
+cargo clippy --all-targets -- -D warnings  # lints
+cargo fmt                                  # formatting
+```
+
+`tests/parity.rs` checks that every bundled recipe, plus the edge cases in `tests/fixtures/edge_cases.yaml`, renders exactly the XMP the original Python version produced (`tests/fixtures/python_output/`).
