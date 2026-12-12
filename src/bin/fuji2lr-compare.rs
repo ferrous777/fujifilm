@@ -81,6 +81,65 @@ fn images_in(dir: &Path) -> Result<Vec<PathBuf>> {
     Ok(found)
 }
 
+#[derive(Debug, PartialEq)]
+enum Pairing {
+    Matched {
+        result: PathBuf,
+        reference: PathBuf,
+        name: String,
+    },
+    Missing(PathBuf),
+}
+
+fn file_name(p: &Path) -> String {
+    p.file_name()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+/// Pairs each result with its reference: the file with the same name, or failing that the
+/// only one with the same name before the extension. Two candidates for one result is an
+/// error, not a guess. Reports are named after the result's stem, or its whole file name
+/// when two results share a stem, so no report overwrites another.
+fn pair_up(results: &[PathBuf], refs: &[PathBuf]) -> Result<Vec<Pairing>> {
+    let mut pairs = Vec::new();
+    for result in results {
+        let exact: Vec<&PathBuf> = refs
+            .iter()
+            .filter(|r| file_name(r) == file_name(result))
+            .collect();
+        let by_stem: Vec<&PathBuf> = refs.iter().filter(|r| stem(r) == stem(result)).collect();
+        let reference = match (exact.as_slice(), by_stem.as_slice()) {
+            ([one], _) => Some(*one),
+            (_, [one]) => Some(*one),
+            (_, []) => None,
+            (_, many) => bail!(
+                "{} could match more than one reference ({}). Give the reference the same file name.",
+                result.display(),
+                many.iter()
+                    .map(|p| file_name(p))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        };
+        let shares_stem = results.iter().filter(|r| stem(r) == stem(result)).count() > 1;
+        let name = if shares_stem {
+            file_name(result)
+        } else {
+            stem(result)
+        };
+        pairs.push(match reference {
+            Some(reference) => Pairing::Matched {
+                result: result.clone(),
+                reference: reference.clone(),
+                name,
+            },
+            None => Pairing::Missing(result.clone()),
+        });
+    }
+    Ok(pairs)
+}
+
 fn run(args: &Args) -> Result<()> {
     match (
         &args.result,
@@ -94,15 +153,23 @@ fn run(args: &Args) -> Result<()> {
         }
         (_, _, Some(results), Some(references)) => {
             let refs = images_in(references)?;
+            let pairs = pair_up(&images_in(results)?, &refs)?;
             let mut compared = 0;
-            for result in images_in(results)? {
-                let Some(reference) = refs.iter().find(|r| stem(r) == stem(&result)) else {
-                    eprintln!("No reference for {}; skipped.", result.display());
-                    continue;
-                };
-                run_one(&result, reference, &stem(&result), args)?;
-                println!();
-                compared += 1;
+            for pair in &pairs {
+                match pair {
+                    Pairing::Matched {
+                        result,
+                        reference,
+                        name,
+                    } => {
+                        run_one(result, reference, name, args)?;
+                        println!();
+                        compared += 1;
+                    }
+                    Pairing::Missing(result) => {
+                        eprintln!("No reference for {}; skipped.", result.display())
+                    }
+                }
             }
             if compared == 0 {
                 bail!(
@@ -129,5 +196,59 @@ fn main() -> ExitCode {
             eprintln!("Error: {e:#}");
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn paths(names: &[&str]) -> Vec<PathBuf> {
+        names.iter().map(PathBuf::from).collect()
+    }
+
+    fn matched(result: &str, reference: &str, name: &str) -> Pairing {
+        Pairing::Matched {
+            result: result.into(),
+            reference: reference.into(),
+            name: name.into(),
+        }
+    }
+
+    #[test]
+    fn same_file_name_wins_over_same_stem() {
+        let refs = paths(&["r/scene.jpg", "r/scene.png"]);
+        let pairs = pair_up(&paths(&["o/scene.jpg", "o/scene.png"]), &refs).unwrap();
+        assert_eq!(
+            pairs,
+            vec![
+                matched("o/scene.jpg", "r/scene.jpg", "scene.jpg"),
+                matched("o/scene.png", "r/scene.png", "scene.png"),
+            ],
+            "each result gets its own reference and its own report name"
+        );
+    }
+
+    #[test]
+    fn a_unique_stem_matches_across_extensions() {
+        let pairs = pair_up(&paths(&["o/a.jpg", "o/b.jpg"]), &paths(&["r/a.png"])).unwrap();
+        assert_eq!(
+            pairs,
+            vec![
+                matched("o/a.jpg", "r/a.png", "a"),
+                Pairing::Missing("o/b.jpg".into())
+            ]
+        );
+    }
+
+    #[test]
+    fn two_possible_references_are_an_error() {
+        let err = pair_up(
+            &paths(&["o/scene.tif.jpg"]),
+            &paths(&["r/scene.tif.png", "r/scene.tif.jpeg"]),
+        );
+        assert!(err.is_err());
+        let err = pair_up(&paths(&["o/x.JPG"]), &paths(&["r/x.jpg", "r/x.png"])).unwrap_err();
+        assert!(err.to_string().contains("more than one reference"), "{err}");
     }
 }
