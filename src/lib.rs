@@ -1,6 +1,7 @@
 //! fuji2lr: converts Fujifilm in-camera film simulation recipes into Adobe
 //! Lightroom XMP develop presets.
 
+pub mod compare;
 pub mod mapping;
 pub mod profiles;
 pub mod recipe;
