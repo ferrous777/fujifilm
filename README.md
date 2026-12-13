@@ -207,6 +207,9 @@ fuji2lr-testset ~/Pictures/Fuji --extract testset
 ```
 
 Shoot FINE+RAW, or keep the RAFs: a few frames per simulation, of varied scenes, is enough.
+A FINE+RAW pair counts once, as its full-size JPEG; frames with the same name from different
+folders are kept apart (`shoot2_DSCF0001.jpg`). The output folder is skipped when scanning,
+and files already in it are never replaced, so extract into a new folder each time.
 
 ## Parameter mapping reference
 
