@@ -2,9 +2,11 @@
 //! Lightroom XMP develop presets.
 
 pub mod compare;
+pub mod looks;
 pub mod mapping;
 pub mod profiles;
 pub mod recipe;
+pub mod render;
 pub mod xmp;
 
 pub use mapping::{DevelopSettings, compute_develop_settings};
