@@ -14,7 +14,11 @@ use fuji2lr::Simulation;
 use fuji2lr::filmmode;
 
 #[derive(Parser, Debug)]
-#[command(name = "fuji2lr-testset", version, about = "Sort Fujifilm camera files by film simulation")]
+#[command(
+    name = "fuji2lr-testset",
+    version,
+    about = "Sort Fujifilm camera files by film simulation"
+)]
 struct Args {
     /// Folders of .JPG and .RAF files from Fujifilm cameras (searched recursively).
     folders: Vec<PathBuf>,
@@ -43,7 +47,10 @@ fn run(args: &Args) -> Result<()> {
     let mut unknown = 0;
     for file in &files {
         match filmmode::read_file(file) {
-            Ok(Some(sim)) => by_sim.entry(sim.name().to_string()).or_default().push(file.clone()),
+            Ok(Some(sim)) => by_sim
+                .entry(sim.name().to_string())
+                .or_default()
+                .push(file.clone()),
             Ok(None) => unknown += 1,
             Err(e) => {
                 eprintln!("Skipping {}: {e:#}", file.display());
@@ -67,8 +74,15 @@ fn run(args: &Args) -> Result<()> {
             std::fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
             for file in files {
                 let bytes = std::fs::read(file)?;
-                let jpeg = if filmmode::is_raf(&bytes) { filmmode::raf_preview(&bytes)? } else { &bytes[..] };
-                let stem = file.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+                let jpeg = if filmmode::is_raf(&bytes) {
+                    filmmode::raf_preview(&bytes)?
+                } else {
+                    &bytes[..]
+                };
+                let stem = file
+                    .file_stem()
+                    .map(|s| s.to_string_lossy().into_owned())
+                    .unwrap_or_default();
                 std::fs::write(dir.join(format!("{stem}.jpg")), jpeg)?;
             }
         }

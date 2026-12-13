@@ -52,7 +52,11 @@ pub fn simulation_for_saturation(value: u16) -> Option<Simulation> {
 /// The simulation a Fujifilm JPEG or RAF was shot with, if it records one.
 pub fn read_file(path: &Path) -> Result<Option<Simulation>> {
     let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
-    let jpeg = if is_raf(&bytes) { raf_preview(&bytes)? } else { &bytes[..] };
+    let jpeg = if is_raf(&bytes) {
+        raf_preview(&bytes)?
+    } else {
+        &bytes[..]
+    };
     from_jpeg(jpeg)
 }
 
@@ -70,18 +74,27 @@ pub fn raf_preview(bytes: &[u8]) -> Result<&[u8]> {
         Ok(u32::from_be_bytes(b.try_into().unwrap()) as usize)
     };
     let (offset, length) = (be32(84)?, be32(88)?);
-    bytes.get(offset..offset.saturating_add(length)).context("RAF preview lies outside the file")
+    bytes
+        .get(offset..offset.saturating_add(length))
+        .context("RAF preview lies outside the file")
 }
 
 /// The simulation recorded in a JPEG's EXIF maker note.
 pub fn from_jpeg(jpeg: &[u8]) -> Result<Option<Simulation>> {
-    let Some(tiff) = exif_segment(jpeg) else { return Ok(None) };
-    let Some(note) = maker_note(tiff)? else { return Ok(None) };
+    let Some(tiff) = exif_segment(jpeg) else {
+        return Ok(None);
+    };
+    let Some(note) = maker_note(tiff)? else {
+        return Ok(None);
+    };
     if !note.starts_with(b"FUJIFILM") {
         return Ok(None);
     }
     // Fujifilm maker notes are little-endian, with offsets from the note's start.
-    let ifd = Tiff { data: note, little: true };
+    let ifd = Tiff {
+        data: note,
+        little: true,
+    };
     let start = ifd.u32(8)? as usize;
     let mut film_mode = None;
     let mut saturation = None;
@@ -128,11 +141,19 @@ fn maker_note(tiff: &[u8]) -> Result<Option<&[u8]>> {
     };
     let t = Tiff { data: tiff, little };
     let ifd0 = t.u32(4)? as usize;
-    let Some(exif) = t.entries(ifd0)?.into_iter().find(|(tag, _)| *tag == TAG_EXIF_IFD) else {
+    let Some(exif) = t
+        .entries(ifd0)?
+        .into_iter()
+        .find(|(tag, _)| *tag == TAG_EXIF_IFD)
+    else {
         return Ok(None);
     };
     let exif_ifd = t.u32(exif.1)? as usize;
-    let Some((_, entry)) = t.entries(exif_ifd)?.into_iter().find(|(tag, _)| *tag == TAG_MAKER_NOTE) else {
+    let Some((_, entry)) = t
+        .entries(exif_ifd)?
+        .into_iter()
+        .find(|(tag, _)| *tag == TAG_MAKER_NOTE)
+    else {
         return Ok(None);
     };
     // An UNDEFINED value longer than four bytes: count, then offset.
@@ -154,11 +175,19 @@ impl Tiff<'_> {
     }
     fn u16(&self, at: usize) -> Result<u16> {
         let b = self.bytes::<2>(at)?;
-        Ok(if self.little { u16::from_le_bytes(b) } else { u16::from_be_bytes(b) })
+        Ok(if self.little {
+            u16::from_le_bytes(b)
+        } else {
+            u16::from_be_bytes(b)
+        })
     }
     fn u32(&self, at: usize) -> Result<u32> {
         let b = self.bytes::<4>(at)?;
-        Ok(if self.little { u32::from_le_bytes(b) } else { u32::from_be_bytes(b) })
+        Ok(if self.little {
+            u32::from_le_bytes(b)
+        } else {
+            u32::from_be_bytes(b)
+        })
     }
     /// Each entry's tag and where its value field starts.
     fn entries(&self, at: usize) -> Result<Vec<(u16, usize)>> {
@@ -194,10 +223,26 @@ pub(crate) mod tests {
         }
         note.extend(0u32.to_le_bytes());
 
-        let w16 = |v: u16| if big_endian { v.to_be_bytes() } else { v.to_le_bytes() };
-        let w32 = |v: u32| if big_endian { v.to_be_bytes() } else { v.to_le_bytes() };
+        let w16 = |v: u16| {
+            if big_endian {
+                v.to_be_bytes()
+            } else {
+                v.to_le_bytes()
+            }
+        };
+        let w32 = |v: u32| {
+            if big_endian {
+                v.to_be_bytes()
+            } else {
+                v.to_le_bytes()
+            }
+        };
         // TIFF: header (8), IFD0 with one entry (2+12+4=18) at 8, Exif IFD at 26 (18), note at 44.
-        let mut tiff = if big_endian { b"MM".to_vec() } else { b"II".to_vec() };
+        let mut tiff = if big_endian {
+            b"MM".to_vec()
+        } else {
+            b"II".to_vec()
+        };
         tiff.extend(w16(42));
         tiff.extend(w32(8));
         tiff.extend(w16(1));
@@ -227,7 +272,11 @@ pub(crate) mod tests {
         let jpeg = fuji_jpeg(&[(TAG_FILM_MODE, 0x600)], false);
         assert_eq!(from_jpeg(&jpeg).unwrap(), Some(Simulation::ClassicChrome));
         let jpeg = fuji_jpeg(&[(0x1000, 7), (TAG_FILM_MODE, 0x800)], true);
-        assert_eq!(from_jpeg(&jpeg).unwrap(), Some(Simulation::ClassicNegative), "big-endian EXIF too");
+        assert_eq!(
+            from_jpeg(&jpeg).unwrap(),
+            Some(Simulation::ClassicNegative),
+            "big-endian EXIF too"
+        );
     }
 
     #[test]
@@ -235,7 +284,11 @@ pub(crate) mod tests {
         let jpeg = fuji_jpeg(&[(TAG_SATURATION, 0x502), (TAG_FILM_MODE, 0x000)], false);
         assert_eq!(from_jpeg(&jpeg).unwrap(), Some(Simulation::AcrosYe));
         let colour = fuji_jpeg(&[(TAG_SATURATION, 0x000), (TAG_FILM_MODE, 0xB00)], false);
-        assert_eq!(from_jpeg(&colour).unwrap(), Some(Simulation::RealaAce), "an ordinary saturation value is ignored");
+        assert_eq!(
+            from_jpeg(&colour).unwrap(),
+            Some(Simulation::RealaAce),
+            "an ordinary saturation value is ignored"
+        );
     }
 
     #[test]
@@ -266,9 +319,15 @@ pub(crate) mod tests {
 
     #[test]
     fn every_known_code_maps_to_a_simulation() {
-        for code in [0x000, 0x120, 0x200, 0x400, 0x500, 0x501, 0x600, 0x700, 0x800, 0x900, 0xA00, 0xB00] {
+        for code in [
+            0x000, 0x120, 0x200, 0x400, 0x500, 0x501, 0x600, 0x700, 0x800, 0x900, 0xA00, 0xB00,
+        ] {
             assert!(simulation_for_film_mode(code).is_some(), "{code:#x}");
         }
-        assert_eq!(simulation_for_film_mode(0x130), None, "studio portrait variants have no recipe simulation");
+        assert_eq!(
+            simulation_for_film_mode(0x130),
+            None,
+            "studio portrait variants have no recipe simulation"
+        );
     }
 }
