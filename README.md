@@ -24,6 +24,9 @@ fuji2lr is a single Rust command-line tool. With [Rust](https://rustup.rs) insta
 # Install the fuji2lr command from GitHub
 cargo install --git https://github.com/ferrous777/fujifilm
 
+# Or download a build for macOS or Linux from the Releases page
+# https://github.com/ferrous777/fujifilm/releases
+
 # Or build from a clone
 git clone https://github.com/ferrous777/fujifilm
 cd fujifilm
@@ -144,6 +147,21 @@ See `examples/custom_recipe.yaml` for a fully annotated template.
 4. Copy the generated `.xmp` files into `Settings/` (or any subfolder)
 5. Restart Lightroom — presets appear under **Develop → Presets → Fuji2LR**
 
+## Checking a preset against real film
+
+`fuji2lr-compare` measures how close a preset gets to the film it imitates. Edit a test photo with the preset in Lightroom, export it, then compare the export with a reference photo shot on that film:
+
+```bash
+fuji2lr-compare --result exports/Kodachrome_64.jpg --reference film/Kodachrome_64.jpg
+
+# Or a folder of exports against a folder of references, matched by file name
+fuji2lr-compare --result-dir exports/ --reference-dir film/ --output reports/
+```
+
+It reports histogram similarity (1.0 is identical), the mean color difference per channel, contrast and saturation, an overall rating and tuning suggestions such as "Image is too warm". It also writes a `_metrics.json` file and a side-by-side image for each pair to `reports/`.
+
+Both images are scaled to 512×512 before measuring, so compare scenes that match in content and framing. The same metrics and thresholds as the earlier Python tool are used. Its Lightroom cloud upload step is not ported; export from Lightroom instead.
+
 ## Parameter mapping reference
 
 ### Dynamic Range → Exposure
@@ -196,6 +214,8 @@ The Fujifilm R/B shift grid is rotated ~45° relative to Lightroom's Temperature
 fujifilm/
 ├── src/
 │   ├── main.rs            # Command-line interface
+│   ├── bin/fuji2lr-compare.rs  # Compare an edited photo with a reference film photo
+│   ├── compare.rs         # Image comparison metrics
 │   ├── lib.rs             # Library entry point
 │   ├── recipe.rs          # YAML loading and validation
 │   ├── mapping.rs         # Fujifilm → Lightroom value mapping
@@ -212,8 +232,6 @@ fujifilm/
 │   └── recipes.yaml       # Built-in recipes
 ├── examples/
 │   └── custom_recipe.yaml # Fully annotated recipe template
-├── tools/
-│   └── lr_compare.py      # Lightroom API comparison tool (Python; not yet ported)
 ├── output/                # Generated .xmp files and Fuji2LR_Presets.zip
 └── Cargo.toml
 ```
