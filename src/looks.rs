@@ -285,7 +285,14 @@ impl Lut3d {
     }
 
     /// A table that maps every colour through `f`.
+    ///
+    /// # Panics
+    /// If `size` is below 2: a table needs a point at each end of every axis.
     pub fn from_fn(size: usize, f: impl Fn([f32; 3]) -> [f32; 3]) -> Lut3d {
+        assert!(
+            size >= 2,
+            "a 3D LUT needs at least 2 points per axis, not {size}"
+        );
         let step = (size - 1) as f32;
         let mut table = Vec::with_capacity(size * size * size);
         for b in 0..size {
@@ -440,6 +447,12 @@ mod tests {
                 "{direct:?} vs {via_lut:?}"
             );
         }
+    }
+
+    #[test]
+    #[should_panic(expected = "at least 2 points")]
+    fn a_table_needs_two_points_per_axis() {
+        Lut3d::from_fn(1, |rgb| rgb);
     }
 
     #[test]
