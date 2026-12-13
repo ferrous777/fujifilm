@@ -2,7 +2,7 @@
 name = "fuji2lr"
 version = "1.0.0"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.88"
 description = "Convert Fujifilm film simulation recipes into Adobe Lightroom XMP presets"
 license = "MIT"
 readme = "README.md"

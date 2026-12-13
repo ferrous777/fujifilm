@@ -191,7 +191,7 @@ fuji2lr-studio recipes/recipes.yaml ~/Pictures/DSCF0001.JPG   # files to open ar
 ```
 
 The preview uses the same renderer and looks as `fuji2lr-preview`, so the same caveats apply.
-The command-line tools build with Rust 1.85; the studio window needs Rust 1.95 or later, as
+The command-line tools build with Rust 1.88; the studio window needs Rust 1.95 or later, as
 egui requires.
 
 ## Building a test set from camera files

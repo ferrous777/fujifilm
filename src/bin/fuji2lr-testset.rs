@@ -206,7 +206,7 @@ fn write_new(path: &Path, bytes: &[u8]) -> Result<()> {
 }
 
 fn collect(dir: &Path, skip: Option<&Path>, files: &mut Vec<PathBuf>) -> Result<()> {
-    // Written without a let chain, which needs Rust 1.88; the crate supports 1.85.
+    // Written without a let chain, kept simple for older toolchains.
     let is_output = match (skip, dir.canonicalize()) {
         (Some(skip), Ok(here)) => here.starts_with(skip),
         _ => false,
