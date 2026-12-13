@@ -33,7 +33,9 @@ impl Image {
 
     pub fn from_rgb8(width: usize, height: usize, bytes: &[u8]) -> Self {
         let pixels = bytes
-            .chunks_exact(3)
+            .as_chunks::<3>()
+            .0
+            .iter()
             .map(|p| {
                 [
                     p[0] as f32 / 255.0,

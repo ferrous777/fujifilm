@@ -375,11 +375,12 @@ impl eframe::App for Studio {
                     Some(ctx.load_texture("rendered", to_color_image(&image), Default::default()));
             }
         }
-        if self.original.is_none() {
-            if let Some(photo) = &self.photo {
-                self.original =
-                    Some(ctx.load_texture("original", to_color_image(photo), Default::default()));
-            }
+        // A let chain is fine here: the studio needs Rust 1.95 for egui anyway.
+        if self.original.is_none()
+            && let Some(photo) = &self.photo
+        {
+            self.original =
+                Some(ctx.load_texture("original", to_color_image(photo), Default::default()));
         }
 
         egui::Panel::left("controls")
