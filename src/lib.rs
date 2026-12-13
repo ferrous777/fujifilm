@@ -13,7 +13,7 @@ pub mod xmp;
 pub use mapping::{DevelopSettings, compute_develop_settings};
 pub use profiles::{camera_profile, is_monochrome};
 pub use recipe::{Recipe, Simulation, load_recipes, load_single_recipe, parse_recipes};
-pub use xmp::{PresetIds, PresetInfo, render_xmp, write_xmp};
+pub use xmp::{PresetIds, PresetInfo, render_xmp, write_new_xmp, write_xmp};
 
 /// The fuji2lr version, written into each preset's `xmp:CreatorTool`.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

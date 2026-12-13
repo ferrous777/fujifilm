@@ -211,6 +211,52 @@ pub fn write_xmp(content: &str, path: &Path) -> Result<()> {
     std::fs::write(path, content).with_context(|| format!("Could not write {}", path.display()))
 }
 
+/// Writes a preset into `dir` as `<name>.xmp` without replacing anything: if that file
+/// exists, it becomes `<name> 2.xmp`, `<name> 3.xmp` and so on. Characters that can't be in
+/// a file name become `_`. Returns the path written.
+pub fn write_new_xmp(content: &str, dir: &Path, name: &str) -> Result<std::path::PathBuf> {
+    use std::io::Write;
+    std::fs::create_dir_all(dir).with_context(|| format!("Could not create {}", dir.display()))?;
+    let safe: String = name
+        .chars()
+        .map(|c| {
+            if c.is_alphanumeric() || matches!(c, ' ' | '-' | '.' | '(' | ')') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let base = match safe.trim().trim_start_matches('.') {
+        "" => "Preset",
+        trimmed => trimmed,
+    };
+    for n in 1.. {
+        let file = if n == 1 {
+            format!("{base}.xmp")
+        } else {
+            format!("{base} {n}.xmp")
+        };
+        let path = dir.join(file);
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+        {
+            Ok(mut f) => {
+                f.write_all(content.as_bytes())
+                    .with_context(|| format!("Could not write {}", path.display()))?;
+                return Ok(path);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => {
+                return Err(e).with_context(|| format!("Could not create {}", path.display()));
+            }
+        }
+    }
+    unreachable!("the loop returns or errors")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -236,5 +282,35 @@ mod tests {
         assert_ne!(a.preset_uuid, b.preset_uuid);
         assert!(a.document_id.starts_with("xmp.did:"));
         assert_eq!(a.preset_uuid, a.preset_uuid.to_uppercase());
+    }
+
+    #[test]
+    fn new_presets_never_replace_existing_files() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("DSCF0001.xmp"), "sidecar with edits").unwrap();
+        let path = write_new_xmp("<preset/>", dir.path(), "DSCF0001").unwrap();
+        assert_eq!(path, dir.path().join("DSCF0001 2.xmp"));
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("DSCF0001.xmp")).unwrap(),
+            "sidecar with edits"
+        );
+
+        // Two names that clean up to the same file both survive.
+        let a = write_new_xmp("a", dir.path(), "My/Recipe").unwrap();
+        let b = write_new_xmp("b", dir.path(), "My:Recipe").unwrap();
+        assert_ne!(a, b);
+        assert_eq!(std::fs::read_to_string(&a).unwrap(), "a");
+        assert_eq!(std::fs::read_to_string(&b).unwrap(), "b");
+        assert_eq!(
+            write_new_xmp("c", dir.path(), "  ").unwrap(),
+            dir.path().join("Preset.xmp")
+        );
+        assert_eq!(
+            write_new_xmp("d", dir.path(), "../escape")
+                .unwrap()
+                .parent()
+                .unwrap(),
+            dir.path()
+        );
     }
 }
