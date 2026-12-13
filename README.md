@@ -176,6 +176,20 @@ Camera Matching profiles only exist inside Adobe's apps; give `--lut look.cube` 
 LUT instead. The preview shows a recipe's character, not a pixel match with Lightroom.
 It never writes over the photo, and won't replace another file unless you add `--force`.
 
+## fuji2lr studio: adjust a recipe on your own photo
+
+A window for building recipes by eye. Drop a photo on it, pick or tweak a recipe, and see the
+result as you change it; drag across the photo to compare with the original. Drop a recipe
+file to choose from its recipes, or a `.cube` LUT to use in place of the built-in look.
+**Export Lightroom preset** writes the recipe on screen as an `.xmp` beside the photo.
+
+```bash
+cargo install --git https://github.com/ferrous777/fujifilm --features studio --bin fuji2lr-studio
+fuji2lr-studio recipes/recipes.yaml ~/Pictures/DSCF0001.JPG   # files to open are optional
+```
+
+The preview uses the same renderer and looks as `fuji2lr-preview`, so the same caveats apply.
+
 ## Building a test set from camera files
 
 Fujifilm cameras record which film simulation they used, and every RAF carries a JPEG the

@@ -16,4 +16,6 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
+      # The studio window builds too (it is behind a feature).
+      - run: cargo clippy --all-targets --features studio -- -D warnings
       - run: cargo test
