@@ -42,8 +42,9 @@ fn main() -> ExitCode {
 }
 
 fn run(args: &Args) -> Result<()> {
-    // The output folder, if it exists, is skipped while scanning: its JPEGs keep their maker
-    // notes and would otherwise be counted again on the next run.
+    // Folders this tool wrote are skipped while scanning: their JPEGs keep their maker notes
+    // and would otherwise be counted again. The current output is skipped even before it has
+    // been marked.
     let skip = args
         .extract
         .as_deref()
@@ -53,28 +54,35 @@ fn run(args: &Args) -> Result<()> {
         collect(folder, skip.as_deref(), &mut files)?;
     }
     files.sort();
-    let files = prefer_jpeg_over_raf(files);
 
-    let mut by_sim: BTreeMap<String, Vec<PathBuf>> = BTreeMap::new();
+    let mut read = Vec::new();
     let mut unknown = 0;
-    for file in &files {
-        match filmmode::read_file(file) {
-            Ok(Some(sim)) => by_sim
-                .entry(sim.name().to_string())
-                .or_default()
-                .push(file.clone()),
-            Ok(None) => unknown += 1,
+    for file in files {
+        match filmmode::read_file(&file) {
+            Ok(Some(sim)) => read.push((file, Some(sim))),
+            Ok(None) => read.push((file, None)),
             Err(e) => {
                 eprintln!("Skipping {}: {e:#}", file.display());
-                unknown += 1;
+                read.push((file, None));
             }
         }
+    }
+    let references = prefer_jpeg_over_raf(&read);
+    let paired_away = read.iter().filter(|(_, sim)| sim.is_some()).count() - references.len();
+    unknown += read.iter().filter(|(_, sim)| sim.is_none()).count();
+
+    let mut by_sim: BTreeMap<String, Vec<PathBuf>> = BTreeMap::new();
+    for (file, sim) in references {
+        by_sim.entry(sim.name().to_string()).or_default().push(file);
     }
 
     println!("{:<22} references", "Simulation");
     for sim in Simulation::ALL {
         let n = by_sim.get(sim.name()).map_or(0, Vec::len);
         println!("{:<22} {n}", sim.name());
+    }
+    if paired_away > 0 {
+        println!("{paired_away} RAF(s) counted through the JPEG shot with them.");
     }
     if unknown > 0 {
         println!("{unknown} file(s) record no simulation fuji2lr knows.");
@@ -109,10 +117,19 @@ fn run(args: &Args) -> Result<()> {
             }
             write_new(dest, jpeg)?;
         }
+        // Mark the folder as ours, so later scans skip it whatever it is called.
+        std::fs::create_dir_all(out).with_context(|| format!("creating {}", out.display()))?;
+        std::fs::write(
+            out.join(MARKER),
+            "Written by fuji2lr-testset; skipped when scanning.\n",
+        )?;
         println!("{} camera JPEGs written to {}.", plan.len(), out.display());
     }
     Ok(())
 }
+
+/// The file that marks a folder as fuji2lr-testset output.
+const MARKER: &str = ".fuji2lr-testset";
 
 fn stem(path: &Path) -> String {
     path.file_stem()
@@ -126,20 +143,20 @@ fn is_raf(path: &Path) -> bool {
         .is_some_and(|e| e.eq_ignore_ascii_case("raf"))
 }
 
-/// Drops a RAF when a JPEG of the same frame sits beside it (FINE+RAW): the camera's own JPEG
-/// is full size, where the RAF's embedded one may be smaller.
-fn prefer_jpeg_over_raf(files: Vec<PathBuf>) -> Vec<PathBuf> {
-    let jpegs: HashSet<(Option<PathBuf>, String)> = files
+/// The recognized references, with a RAF left out when a JPEG of the same frame beside it
+/// (FINE+RAW) was recognized: the camera's own JPEG is full size, where the RAF's embedded one
+/// may be smaller. A JPEG without a simulation (an edited copy, say) doesn't hide its RAF.
+fn prefer_jpeg_over_raf(files: &[(PathBuf, Option<Simulation>)]) -> Vec<(PathBuf, Simulation)> {
+    let key = |f: &Path| (f.parent().map(Path::to_path_buf), stem(f).to_lowercase());
+    let recognized_jpegs: HashSet<_> = files
         .iter()
-        .filter(|f| !is_raf(f))
-        .map(|f| (f.parent().map(Path::to_path_buf), stem(f).to_lowercase()))
+        .filter(|(f, sim)| sim.is_some() && !is_raf(f))
+        .map(|(f, _)| key(f))
         .collect();
     files
-        .into_iter()
-        .filter(|f| {
-            !is_raf(f)
-                || !jpegs.contains(&(f.parent().map(Path::to_path_buf), stem(f).to_lowercase()))
-        })
+        .iter()
+        .filter_map(|(f, sim)| Some((f.clone(), (*sim)?)))
+        .filter(|(f, _)| !is_raf(f) || !recognized_jpegs.contains(&key(f)))
         .collect()
 }
 
@@ -188,9 +205,12 @@ fn write_new(path: &Path, bytes: &[u8]) -> Result<()> {
 }
 
 fn collect(dir: &Path, skip: Option<&Path>, files: &mut Vec<PathBuf>) -> Result<()> {
-    if let (Some(skip), Ok(here)) = (skip, dir.canonicalize())
-        && here.starts_with(skip)
-    {
+    // Written without a let chain, which needs Rust 1.88; the crate supports 1.85.
+    let is_output = match (skip, dir.canonicalize()) {
+        (Some(skip), Ok(here)) => here.starts_with(skip),
+        _ => false,
+    };
+    if is_output || dir.join(MARKER).exists() {
         return Ok(());
     }
     for entry in std::fs::read_dir(dir).with_context(|| format!("reading {}", dir.display()))? {
@@ -218,15 +238,30 @@ mod tests {
 
     #[test]
     fn a_fine_raw_pair_counts_once_as_its_jpeg() {
-        let kept = prefer_jpeg_over_raf(paths(&[
-            "a/DSCF0001.JPG",
-            "a/DSCF0001.RAF",
-            "a/DSCF0002.RAF",
-            "b/DSCF0001.RAF",
-        ]));
+        let cc = Some(Simulation::ClassicChrome);
+        let read: Vec<(PathBuf, Option<Simulation>)> = [
+            ("a/DSCF0001.JPG", cc),
+            ("a/DSCF0001.RAF", cc),
+            ("a/DSCF0002.RAF", cc),
+            ("b/DSCF0001.RAF", cc),
+            ("c/DSCF0003.JPG", None), // an edited copy without the maker note
+            ("c/DSCF0003.RAF", cc),
+        ]
+        .into_iter()
+        .map(|(p, s)| (PathBuf::from(p), s))
+        .collect();
+        let kept: Vec<PathBuf> = prefer_jpeg_over_raf(&read)
+            .into_iter()
+            .map(|(p, _)| p)
+            .collect();
         assert_eq!(
             kept,
-            paths(&["a/DSCF0001.JPG", "a/DSCF0002.RAF", "b/DSCF0001.RAF"])
+            paths(&[
+                "a/DSCF0001.JPG",
+                "a/DSCF0002.RAF",
+                "b/DSCF0001.RAF",
+                "c/DSCF0003.RAF"
+            ])
         );
     }
 

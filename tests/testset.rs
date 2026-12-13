@@ -124,3 +124,55 @@ fn pairs_count_once_names_stay_apart_and_nothing_is_replaced() {
     );
     assert_eq!(std::fs::read(one.join("DSCF0001.RAF")).unwrap(), raf_bytes);
 }
+
+#[test]
+fn a_jpeg_without_a_simulation_keeps_its_raf() {
+    let dir = tempfile::tempdir().unwrap();
+    let photos = dir.path().join("photos");
+    std::fs::create_dir_all(&photos).unwrap();
+    let preview = fuji_jpeg(0x700, b"embedded preview");
+    std::fs::write(
+        photos.join("DSCF0003.JPG"),
+        b"\xFF\xD8edited, no metadata\xFF\xD9",
+    )
+    .unwrap();
+    std::fs::write(photos.join("DSCF0003.RAF"), raf_with(&preview)).unwrap();
+    let out = dir.path().join("set");
+    let run = testset(&[&photos, Path::new("--extract"), &out]);
+    assert!(
+        run.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    assert_eq!(count(&run, "Eterna"), 1);
+    assert_eq!(
+        std::fs::read(out.join("Eterna").join("DSCF0003.jpg")).unwrap(),
+        preview
+    );
+}
+
+#[test]
+fn earlier_outputs_are_never_counted_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let photos = dir.path().join("photos");
+    std::fs::create_dir_all(&photos).unwrap();
+    std::fs::write(photos.join("DSCF0001.JPG"), fuji_jpeg(0x600, b"one")).unwrap();
+    std::fs::write(photos.join("DSCF0002.JPG"), fuji_jpeg(0x600, b"two")).unwrap();
+
+    let first = testset(&[&photos, Path::new("--extract"), &photos.join("set1")]);
+    assert_eq!(count(&first, "Classic Chrome"), 2);
+    // A fresh folder each time, as the README suggests: set1 isn't scanned into set2.
+    let second = testset(&[&photos, Path::new("--extract"), &photos.join("set2")]);
+    assert!(
+        second.status.success(),
+        "{}",
+        String::from_utf8_lossy(&second.stderr)
+    );
+    assert_eq!(count(&second, "Classic Chrome"), 2);
+    let counted = testset(&[&photos]);
+    assert_eq!(
+        count(&counted, "Classic Chrome"),
+        2,
+        "a count-only scan skips both outputs"
+    );
+}
