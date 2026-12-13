@@ -10,14 +10,17 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 
 use eframe::egui;
 use fuji2lr::looks::{Look, Lut3d};
+use fuji2lr::recipe::WhiteBalance;
 use fuji2lr::recipe::{
     DynamicRange, GrainSize, Recipe, Sensor, Simulation, Strength, WhiteBalanceMode,
 };
 use fuji2lr::render::{Image, for_rendered_photo, render};
-use fuji2lr::{PresetIds, compute_develop_settings, load_recipes, write_xmp};
+use fuji2lr::{PresetIds, compute_develop_settings, load_recipes, write_new_xmp};
 
 /// The preview is rendered at most this many pixels on its long side.
 const PREVIEW_SIDE: usize = 1600;
+/// Where exported presets go, beside the photo.
+const PRESET_FOLDER: &str = "Fuji2LR Presets";
 
 fn main() -> eframe::Result {
     let args: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
@@ -61,8 +64,8 @@ struct Studio {
     rendered: Option<egui::TextureHandle>,
     /// Where the before/after split sits, 0 (all after) to 1 (all before).
     split: f32,
+    /// The newest render asked for; only its result is shown.
     generation: u64,
-    shown_generation: u64,
     jobs: Sender<Job>,
     results: Receiver<(u64, Image)>,
     status: String,
@@ -99,7 +102,6 @@ impl Studio {
             rendered: None,
             split: 0.0,
             generation: 0,
-            shown_generation: 0,
             jobs,
             results,
             status: "Drop a photo, a recipe file or a .cube LUT onto the window.".into(),
@@ -153,6 +155,8 @@ impl Studio {
         });
     }
 
+    /// Writes the recipe as a preset into a "Fuji2LR Presets" folder beside the photo, never
+    /// replacing a file, so a photo's own Lightroom sidecar is safe whatever the recipe's name.
     fn export(&mut self) {
         let dir = self
             .photo_path
@@ -160,23 +164,16 @@ impl Studio {
             .and_then(Path::parent)
             .or(self.recipe_file.as_deref().and_then(Path::parent))
             .map(Path::to_path_buf)
-            .unwrap_or_else(|| PathBuf::from("."));
-        let safe: String = self
-            .recipe
-            .preset_name
-            .chars()
-            .map(|c| {
-                if c.is_alphanumeric() || c == ' ' || c == '-' {
-                    c
-                } else {
-                    '_'
-                }
-            })
-            .collect();
-        let path = dir.join(format!("{}.xmp", safe.trim()));
+            .unwrap_or_else(|| PathBuf::from("."))
+            .join(PRESET_FOLDER);
         let xmp = fuji2lr::recipe_to_xmp(&self.recipe, "Fuji2LR", &PresetIds::random());
-        self.status = match write_xmp(&xmp, &path) {
-            Ok(()) => format!("Wrote {}", path.display()),
+        self.status = match write_new_xmp(&xmp, &dir, &self.recipe.preset_name) {
+            Ok(path) if self.lut.is_some() => format!(
+                "Wrote {}, without the LUT: a Lightroom preset can't carry one, so it uses the {} profile.",
+                path.display(),
+                self.recipe.base_simulation
+            ),
+            Ok(path) => format!("Wrote {}", path.display()),
             Err(e) => format!("Couldn't write the preset: {e:#}"),
         };
     }
@@ -247,39 +244,7 @@ impl Studio {
         );
 
         ui.separator();
-        ui.strong("White balance");
-        changed |= combo(
-            ui,
-            "Mode",
-            &mut r.white_balance.mode,
-            &[
-                WhiteBalanceMode::Auto,
-                WhiteBalanceMode::Daylight,
-                WhiteBalanceMode::Shade,
-                WhiteBalanceMode::Fluorescent1,
-                WhiteBalanceMode::Fluorescent2,
-                WhiteBalanceMode::Fluorescent3,
-                WhiteBalanceMode::Incandescent,
-                WhiteBalanceMode::Underwater,
-                WhiteBalanceMode::Kelvin,
-            ],
-            |m| format!("{m:?}"),
-        );
-        if r.white_balance.mode == WhiteBalanceMode::Kelvin {
-            let mut kelvin = r.white_balance.temperature.unwrap_or(5500);
-            changed |= ui
-                .add(
-                    egui::Slider::new(&mut kelvin, 2500..=10000)
-                        .text("Kelvin")
-                        .step_by(50.0),
-                )
-                .changed();
-            r.white_balance.temperature = Some(kelvin);
-        } else {
-            r.white_balance.temperature = None;
-        }
-        changed |= slider(ui, "Red shift", &mut r.white_balance.shift_red, -9, 9);
-        changed |= slider(ui, "Blue shift", &mut r.white_balance.shift_blue, -9, 9);
+        changed |= white_balance_controls(ui, &mut r.white_balance);
 
         ui.separator();
         ui.strong("Tone and colour");
@@ -326,7 +291,9 @@ impl Studio {
         ui.separator();
         if let Some(name) = self.lut_name.clone() {
             ui.horizontal(|ui| {
-                ui.label(format!("LUT: {name}"));
+                ui.label(format!("LUT: {name} (preview only)")).on_hover_text(
+                    "Lightroom presets can't carry a LUT; Export uses the simulation's profile.",
+                );
                 if ui.button("Use built-in look").clicked() {
                     self.lut = None;
                     self.lut_name = None;
@@ -402,8 +369,8 @@ impl eframe::App for Studio {
             self.open(&path);
         }
         while let Ok((generation, image)) = self.results.try_recv() {
-            if generation >= self.shown_generation {
-                self.shown_generation = generation;
+            // A render for an older request (another photo, an earlier setting) never shows.
+            if is_current(generation, self.generation) {
                 self.rendered =
                     Some(ctx.load_texture("rendered", to_color_image(&image), Default::default()));
             }
@@ -432,6 +399,58 @@ impl eframe::App for Studio {
         });
         egui::CentralPanel::default().show(ui, |ui| self.photo_view(ui));
     }
+}
+
+/// White balance: mode, an optional temperature, and the red/blue shift. Nothing changes
+/// unless the user changes it; a recipe's temperature override survives being shown.
+fn white_balance_controls(ui: &mut egui::Ui, wb: &mut WhiteBalance) -> bool {
+    ui.strong("White balance");
+    let mut changed = combo(
+        ui,
+        "Mode",
+        &mut wb.mode,
+        &[
+            WhiteBalanceMode::Auto,
+            WhiteBalanceMode::Daylight,
+            WhiteBalanceMode::Shade,
+            WhiteBalanceMode::Fluorescent1,
+            WhiteBalanceMode::Fluorescent2,
+            WhiteBalanceMode::Fluorescent3,
+            WhiteBalanceMode::Incandescent,
+            WhiteBalanceMode::Underwater,
+            WhiteBalanceMode::Kelvin,
+        ],
+        |m| format!("{m:?}"),
+    );
+    // Kelvin needs a temperature: switching to it starts at 5500 K. Other modes may override
+    // theirs with the checkbox.
+    if changed && wb.mode == WhiteBalanceMode::Kelvin && wb.temperature.is_none() {
+        wb.temperature = Some(5500);
+    }
+    let mut overriding = wb.temperature.is_some();
+    if wb.mode != WhiteBalanceMode::Kelvin
+        && ui.checkbox(&mut overriding, "Set temperature").changed()
+    {
+        wb.temperature = overriding.then_some(5500);
+        changed = true;
+    }
+    if let Some(kelvin) = wb.temperature.as_mut() {
+        changed |= ui
+            .add(
+                egui::Slider::new(kelvin, 2500..=10000)
+                    .text("Kelvin")
+                    .step_by(50.0),
+            )
+            .changed();
+    }
+    changed |= slider(ui, "Red shift", &mut wb.shift_red, -9, 9);
+    changed |= slider(ui, "Blue shift", &mut wb.shift_blue, -9, 9);
+    changed
+}
+
+/// Whether a finished render is for the newest request.
+fn is_current(generation: u64, newest: u64) -> bool {
+    generation == newest
 }
 
 fn combo<T: PartialEq + Copy>(
@@ -469,4 +488,58 @@ fn file_name(path: &Path) -> String {
     path.file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| path.display().to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn showing_the_controls_keeps_a_temperature_override() {
+        let mut wb = WhiteBalance {
+            mode: WhiteBalanceMode::Daylight,
+            temperature: Some(6200),
+            shift_red: 1,
+            shift_blue: -2,
+        };
+        let before = wb.clone();
+        let mut changed = true;
+        egui::__run_test_ui(|ui| changed = white_balance_controls(ui, &mut wb));
+        assert!(!changed, "drawing alone changes nothing");
+        assert_eq!(wb.temperature, before.temperature);
+        assert_eq!(
+            (wb.mode, wb.shift_red, wb.shift_blue),
+            (before.mode, before.shift_red, before.shift_blue)
+        );
+
+        let mut plain = WhiteBalance {
+            mode: WhiteBalanceMode::Shade,
+            ..Default::default()
+        };
+        egui::__run_test_ui(|ui| changed = white_balance_controls(ui, &mut plain));
+        assert!(!changed);
+        assert_eq!(plain.temperature, None, "no override appears by itself");
+    }
+
+    #[test]
+    fn exporting_a_shown_override_keeps_it() {
+        let mut recipe = Recipe::new("Warm", Simulation::Provia);
+        recipe.white_balance = WhiteBalance {
+            mode: WhiteBalanceMode::Daylight,
+            temperature: Some(6200),
+            ..Default::default()
+        };
+        egui::__run_test_ui(|ui| {
+            white_balance_controls(ui, &mut recipe.white_balance);
+        });
+        let xmp = fuji2lr::recipe_to_xmp(&recipe, "Fuji2LR", &PresetIds::random());
+        assert!(xmp.contains("6200"), "{xmp}");
+    }
+
+    #[test]
+    fn only_the_newest_render_is_shown() {
+        // Photo A's render (1) finishing after photo B was asked for (2) is dropped.
+        assert!(!is_current(1, 2));
+        assert!(is_current(2, 2));
+    }
 }

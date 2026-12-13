@@ -181,7 +181,9 @@ It never writes over the photo, and won't replace another file unless you add `-
 A window for building recipes by eye. Drop a photo on it, pick or tweak a recipe, and see the
 result as you change it; drag across the photo to compare with the original. Drop a recipe
 file to choose from its recipes, or a `.cube` LUT to use in place of the built-in look.
-**Export Lightroom preset** writes the recipe on screen as an `.xmp` beside the photo.
+**Export Lightroom preset** writes the recipe on screen as an `.xmp` in a `Fuji2LR Presets`
+folder beside the photo, never replacing a file. A LUT is for the preview only: a Lightroom
+preset can't carry one, so the export uses the simulation's profile.
 
 ```bash
 cargo install --git https://github.com/ferrous777/fujifilm --features studio --bin fuji2lr-studio
