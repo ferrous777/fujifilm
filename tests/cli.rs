@@ -113,3 +113,98 @@ fn version_flag() {
     let status = fuji2lr().arg("--version").output().unwrap();
     assert!(String::from_utf8_lossy(&status.stdout).contains("fuji2lr 1.0.0"));
 }
+
+#[test]
+fn preview_renders_a_photo_with_a_recipe() {
+    let dir = tempfile::tempdir().unwrap();
+    let photo = dir.path().join("photo.png");
+    image::RgbImage::from_fn(40, 20, |x, _| image::Rgb([200, (x * 6) as u8, 60]))
+        .save(&photo)
+        .unwrap();
+    let out = dir.path().join("out.png");
+    let status = Command::new(env!("CARGO_BIN_EXE_fuji2lr-preview"))
+        .arg(&photo)
+        .args(["--recipes"])
+        .arg(recipes_file())
+        .args(["--size", "20", "-o"])
+        .arg(&out)
+        .output()
+        .unwrap();
+    assert!(
+        status.status.success(),
+        "{}",
+        String::from_utf8_lossy(&status.stderr)
+    );
+    let rendered = image::open(&out).unwrap();
+    assert_eq!(
+        (rendered.width(), rendered.height()),
+        (20, 10),
+        "downscaled to --size"
+    );
+
+    let missing = Command::new(env!("CARGO_BIN_EXE_fuji2lr-preview"))
+        .arg(&photo)
+        .arg("--recipes")
+        .arg(recipes_file())
+        .args(["--name", "No Such Recipe", "-o"])
+        .arg(&out)
+        .output()
+        .unwrap();
+    assert!(!missing.status.success());
+    assert!(String::from_utf8_lossy(&missing.stderr).contains("No Such Recipe"));
+}
+
+#[test]
+fn preview_never_writes_over_the_photo_or_other_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let photo = dir.path().join("photo.png");
+    image::RgbImage::from_pixel(8, 8, image::Rgb([90, 120, 150]))
+        .save(&photo)
+        .unwrap();
+    let original = std::fs::read(&photo).unwrap();
+    let preview = |out: &Path, extra: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_fuji2lr-preview"))
+            .arg(&photo)
+            .arg("--recipes")
+            .arg(recipes_file())
+            .args(extra)
+            .arg("-o")
+            .arg(out)
+            .output()
+            .unwrap()
+    };
+
+    // The photo itself, even with --force.
+    assert!(!preview(&photo, &[]).status.success());
+    assert!(!preview(&photo, &["--force"]).status.success());
+    #[cfg(unix)]
+    {
+        let link = dir.path().join("link.png");
+        std::os::unix::fs::symlink(&photo, &link).unwrap();
+        assert!(
+            !preview(&link, &["--force"]).status.success(),
+            "a link to the photo"
+        );
+    }
+    assert_eq!(
+        std::fs::read(&photo).unwrap(),
+        original,
+        "the photo is untouched"
+    );
+
+    // An existing file of a format we can't write is left alone.
+    let tiff = dir.path().join("keep.tiff");
+    std::fs::write(&tiff, b"precious").unwrap();
+    assert!(!preview(&tiff, &["--force"]).status.success());
+    assert_eq!(std::fs::read(&tiff).unwrap(), b"precious");
+
+    // An existing JPEG needs --force.
+    let jpg = dir.path().join("out.jpg");
+    std::fs::write(&jpg, b"old").unwrap();
+    let refused = preview(&jpg, &[]);
+    assert!(!refused.status.success());
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("--force"));
+    assert_eq!(std::fs::read(&jpg).unwrap(), b"old");
+    assert!(preview(&jpg, &["--force"]).status.success());
+    assert!(image::open(&jpg).is_ok(), "replaced with a real JPEG");
+}
