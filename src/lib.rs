@@ -2,6 +2,7 @@
 //! Lightroom XMP develop presets.
 
 pub mod compare;
+pub mod filmmode;
 pub mod looks;
 pub mod mapping;
 pub mod profiles;

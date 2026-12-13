@@ -162,6 +162,22 @@ It reports histogram similarity (1.0 is identical), the mean color difference pe
 
 Both images are scaled to 512×512 before measuring, so compare scenes that match in content and framing. The same metrics and thresholds as the earlier Python tool are used. Its Lightroom cloud upload step is not ported; export from Lightroom instead.
 
+## Building a test set from camera files
+
+Fujifilm cameras record which film simulation they used, and every RAF carries a JPEG the
+camera rendered with it. `fuji2lr-testset` sorts a folder of camera JPEGs and RAFs by
+simulation, so camera output can be the reference for each look:
+
+```bash
+# How many references each simulation has
+fuji2lr-testset ~/Pictures/Fuji
+
+# Copy each camera JPEG (a RAF's embedded JPEG included) into testset/<Simulation>/
+fuji2lr-testset ~/Pictures/Fuji --extract testset
+```
+
+Shoot FINE+RAW, or keep the RAFs: a few frames per simulation, of varied scenes, is enough.
+
 ## Parameter mapping reference
 
 ### Dynamic Range → Exposure
