@@ -45,6 +45,23 @@ impl Image {
         Self::new(width, height, pixels)
     }
 
+    /// Opens a JPEG or PNG, or a RAF, whose embedded camera JPEG is used.
+    pub fn open(path: &std::path::Path) -> anyhow::Result<Self> {
+        use anyhow::Context;
+        let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
+        let encoded = if crate::filmmode::is_raf(&bytes) {
+            crate::filmmode::raf_preview(&bytes)?
+        } else {
+            &bytes[..]
+        };
+        let decoded = image::load_from_memory(encoded)
+            .with_context(|| format!("decoding {}", path.display()))?;
+        if decoded.width() == 0 || decoded.height() == 0 {
+            anyhow::bail!("{} is empty", path.display());
+        }
+        Ok(Self::from_dynamic(&decoded))
+    }
+
     pub fn from_dynamic(image: &image::DynamicImage) -> Self {
         let rgb = image.to_rgb8();
         Self::from_rgb8(rgb.width() as usize, rgb.height() as usize, rgb.as_raw())
@@ -525,6 +542,35 @@ mod tests {
         let mut recipe = Recipe::new("Neutral", Simulation::Provia);
         recipe.color = 0;
         for_rendered_photo(compute_develop_settings(&recipe))
+    }
+
+    #[test]
+    fn opens_photos_and_raf_previews() {
+        let dir = tempfile::tempdir().unwrap();
+        let png = dir.path().join("photo.png");
+        image::RgbImage::from_pixel(4, 2, image::Rgb([255, 128, 0]))
+            .save(&png)
+            .unwrap();
+        let photo = Image::open(&png).unwrap();
+        assert_eq!((photo.width, photo.height), (4, 2));
+        assert!(close(photo.pixels[0][1], 128.0 / 255.0, 1e-6));
+
+        // A RAF opens as its embedded JPEG.
+        let mut jpeg = std::io::Cursor::new(Vec::new());
+        image::RgbImage::from_pixel(6, 4, image::Rgb([20, 200, 90]))
+            .write_to(&mut jpeg, image::ImageFormat::Jpeg)
+            .unwrap();
+        let jpeg = jpeg.into_inner();
+        let mut raf = b"FUJIFILMCCD-RAW 0201FF383501".to_vec();
+        raf.resize(100, 0);
+        raf[84..88].copy_from_slice(&100u32.to_be_bytes());
+        raf[88..92].copy_from_slice(&(jpeg.len() as u32).to_be_bytes());
+        raf.extend(&jpeg);
+        let path = dir.path().join("DSCF0001.RAF");
+        std::fs::write(&path, raf).unwrap();
+        assert_eq!((Image::open(&path).unwrap().width, 4), (6, 4));
+
+        assert!(Image::open(&dir.path().join("missing.jpg")).is_err());
     }
 
     #[test]

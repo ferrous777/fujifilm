@@ -162,6 +162,19 @@ It reports histogram similarity (1.0 is identical), the mean color difference pe
 
 Both images are scaled to 512×512 before measuring, so compare scenes that match in content and framing. The same metrics and thresholds as the earlier Python tool are used. Its Lightroom cloud upload step is not ported; export from Lightroom instead.
 
+## Previewing a recipe on a photo
+
+`fuji2lr-preview` renders a photo with a recipe, without Lightroom:
+
+```bash
+fuji2lr-preview photo.jpg --recipes recipes/recipes.yaml --name "Kodachrome 64" -o preview.jpg
+```
+
+Use a JPEG or PNG, ideally shot in Provia/Standard, or a RAF (its embedded camera JPEG is
+used). The film looks are fuji2lr's own approximations of each simulation, since Adobe's
+Camera Matching profiles only exist inside Adobe's apps; give `--lut look.cube` to use a 3D
+LUT instead. The preview shows a recipe's character, not a pixel match with Lightroom.
+
 ## Building a test set from camera files
 
 Fujifilm cameras record which film simulation they used, and every RAF carries a JPEG the

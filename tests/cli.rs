@@ -113,3 +113,43 @@ fn version_flag() {
     let status = fuji2lr().arg("--version").output().unwrap();
     assert!(String::from_utf8_lossy(&status.stdout).contains("fuji2lr 1.0.0"));
 }
+
+#[test]
+fn preview_renders_a_photo_with_a_recipe() {
+    let dir = tempfile::tempdir().unwrap();
+    let photo = dir.path().join("photo.png");
+    image::RgbImage::from_fn(40, 20, |x, _| image::Rgb([200, (x * 6) as u8, 60]))
+        .save(&photo)
+        .unwrap();
+    let out = dir.path().join("out.png");
+    let status = Command::new(env!("CARGO_BIN_EXE_fuji2lr-preview"))
+        .arg(&photo)
+        .args(["--recipes"])
+        .arg(recipes_file())
+        .args(["--size", "20", "-o"])
+        .arg(&out)
+        .output()
+        .unwrap();
+    assert!(
+        status.status.success(),
+        "{}",
+        String::from_utf8_lossy(&status.stderr)
+    );
+    let rendered = image::open(&out).unwrap();
+    assert_eq!(
+        (rendered.width(), rendered.height()),
+        (20, 10),
+        "downscaled to --size"
+    );
+
+    let missing = Command::new(env!("CARGO_BIN_EXE_fuji2lr-preview"))
+        .arg(&photo)
+        .arg("--recipes")
+        .arg(recipes_file())
+        .args(["--name", "No Such Recipe", "-o"])
+        .arg(&out)
+        .output()
+        .unwrap();
+    assert!(!missing.status.success());
+    assert!(String::from_utf8_lossy(&missing.stderr).contains("No Such Recipe"));
+}
