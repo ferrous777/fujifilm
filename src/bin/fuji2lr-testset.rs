@@ -104,6 +104,13 @@ fn run(args: &Args) -> Result<()> {
                 plan.push((file.clone(), dest));
             }
         }
+        // Mark the folder as ours first, so later scans skip it whatever it is called, even
+        // if this run stops part-way.
+        std::fs::create_dir_all(out).with_context(|| format!("creating {}", out.display()))?;
+        std::fs::write(
+            out.join(MARKER),
+            "Written by fuji2lr-testset; skipped when scanning.\n",
+        )?;
         for (file, dest) in &plan {
             let bytes = std::fs::read(file)?;
             let jpeg = if filmmode::is_raf(&bytes) {
@@ -117,12 +124,6 @@ fn run(args: &Args) -> Result<()> {
             }
             write_new(dest, jpeg)?;
         }
-        // Mark the folder as ours, so later scans skip it whatever it is called.
-        std::fs::create_dir_all(out).with_context(|| format!("creating {}", out.display()))?;
-        std::fs::write(
-            out.join(MARKER),
-            "Written by fuji2lr-testset; skipped when scanning.\n",
-        )?;
         println!("{} camera JPEGs written to {}.", plan.len(), out.display());
     }
     Ok(())
