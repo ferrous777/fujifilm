@@ -96,9 +96,12 @@ fn output_format(path: &Path) -> Result<image::ImageFormat> {
 
 /// Refuses to write over the photo (by any path to it) or, without --force, any file.
 fn check_output(photo: &Path, output: &Path, force: bool) -> Result<()> {
-    if let (Ok(a), Ok(b)) = (photo.canonicalize(), output.canonicalize())
-        && a == b
-    {
+    // Written without a let chain, kept simple for older toolchains.
+    let same_file = match (photo.canonicalize(), output.canonicalize()) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => false,
+    };
+    if same_file {
         bail!(
             "{} is the photo being previewed; choose another output",
             output.display()
