@@ -54,8 +54,8 @@ impl Image {
         } else {
             &bytes[..]
         };
-        let decoded = image::load_from_memory(encoded)
-            .with_context(|| format!("decoding {}", path.display()))?;
+        let decoded =
+            decode_upright(encoded).with_context(|| format!("decoding {}", path.display()))?;
         if decoded.width() == 0 || decoded.height() == 0 {
             anyhow::bail!("{} is empty", path.display());
         }
@@ -110,6 +110,21 @@ impl Image {
         }
         Image::new(w, h, pixels)
     }
+}
+
+/// Decodes an image and turns it the way the camera's EXIF orientation says, so a portrait
+/// stored sideways comes out upright.
+fn decode_upright(encoded: &[u8]) -> image::ImageResult<image::DynamicImage> {
+    use image::ImageDecoder;
+    let mut decoder = image::ImageReader::new(std::io::Cursor::new(encoded))
+        .with_guessed_format()?
+        .into_decoder()?;
+    let orientation = decoder
+        .orientation()
+        .unwrap_or(image::metadata::Orientation::NoTransforms);
+    let mut decoded = image::DynamicImage::from_decoder(decoder)?;
+    decoded.apply_orientation(orientation);
+    Ok(decoded)
 }
 
 /// Adapts a preset's settings for a photo that is already rendered, such as a camera JPEG:
@@ -561,16 +576,76 @@ mod tests {
             .write_to(&mut jpeg, image::ImageFormat::Jpeg)
             .unwrap();
         let jpeg = jpeg.into_inner();
+        let path = dir.path().join("DSCF0001.RAF");
+        std::fs::write(&path, raf_with(&jpeg)).unwrap();
+        let photo = Image::open(&path).unwrap();
+        assert_eq!((photo.width, photo.height), (6, 4));
+
+        assert!(Image::open(&dir.path().join("missing.jpg")).is_err());
+    }
+
+    /// A RAF holding `jpeg` as its embedded preview.
+    fn raf_with(jpeg: &[u8]) -> Vec<u8> {
         let mut raf = b"FUJIFILMCCD-RAW 0201FF383501".to_vec();
         raf.resize(100, 0);
         raf[84..88].copy_from_slice(&100u32.to_be_bytes());
         raf[88..92].copy_from_slice(&(jpeg.len() as u32).to_be_bytes());
-        raf.extend(&jpeg);
-        let path = dir.path().join("DSCF0001.RAF");
-        std::fs::write(&path, raf).unwrap();
-        assert_eq!((Image::open(&path).unwrap().width, 4), (6, 4));
+        raf.extend(jpeg);
+        raf
+    }
 
-        assert!(Image::open(&dir.path().join("missing.jpg")).is_err());
+    /// A 6×4 JPEG, red on the left and blue on the right, tagged with an EXIF orientation.
+    fn oriented_jpeg(orientation: u16) -> Vec<u8> {
+        let img = image::RgbImage::from_fn(6, 4, |x, _| {
+            if x < 3 {
+                image::Rgb([230, 20, 20])
+            } else {
+                image::Rgb([20, 20, 230])
+            }
+        });
+        let mut plain = std::io::Cursor::new(Vec::new());
+        img.write_to(&mut plain, image::ImageFormat::Jpeg).unwrap();
+        let plain = plain.into_inner();
+        // EXIF: little-endian TIFF with one IFD0 entry, Orientation (0x0112) as a SHORT.
+        let mut tiff = b"II".to_vec();
+        tiff.extend(42u16.to_le_bytes());
+        tiff.extend(8u32.to_le_bytes());
+        tiff.extend(1u16.to_le_bytes());
+        tiff.extend(0x0112u16.to_le_bytes());
+        tiff.extend(3u16.to_le_bytes());
+        tiff.extend(1u32.to_le_bytes());
+        tiff.extend(orientation.to_le_bytes());
+        tiff.extend([0, 0]);
+        tiff.extend(0u32.to_le_bytes());
+        let mut jpeg = vec![0xFF, 0xD8, 0xFF, 0xE1];
+        jpeg.extend(((tiff.len() + 8) as u16).to_be_bytes());
+        jpeg.extend(b"Exif\0\0");
+        jpeg.extend(tiff);
+        jpeg.extend(&plain[2..]); // the rest, after the original SOI
+        jpeg
+    }
+
+    #[test]
+    fn photos_open_the_way_up_the_camera_recorded() {
+        let dir = tempfile::tempdir().unwrap();
+        let jpeg = oriented_jpeg(6); // rotate 90° clockwise to view
+        let direct = dir.path().join("portrait.jpg");
+        std::fs::write(&direct, &jpeg).unwrap();
+        let raf = dir.path().join("portrait.RAF");
+        std::fs::write(&raf, raf_with(&jpeg)).unwrap();
+        for path in [direct, raf] {
+            let photo = Image::open(&path).unwrap();
+            assert_eq!((photo.width, photo.height), (4, 6), "{}", path.display());
+            // The left (red) side is now the top; the right (blue) side the bottom.
+            let top = photo.pixels[0];
+            let bottom = photo.pixels[5 * 4 + 3];
+            assert!(top[0] > 0.6 && top[2] < 0.3, "top {top:?}");
+            assert!(bottom[2] > 0.6 && bottom[0] < 0.3, "bottom {bottom:?}");
+        }
+        let upright = dir.path().join("upright.jpg");
+        std::fs::write(&upright, oriented_jpeg(1)).unwrap();
+        let photo = Image::open(&upright).unwrap();
+        assert_eq!((photo.width, photo.height), (6, 4));
     }
 
     #[test]

@@ -174,6 +174,7 @@ Use a JPEG or PNG, ideally shot in Provia/Standard, or a RAF (its embedded camer
 used). The film looks are fuji2lr's own approximations of each simulation, since Adobe's
 Camera Matching profiles only exist inside Adobe's apps; give `--lut look.cube` to use a 3D
 LUT instead. The preview shows a recipe's character, not a pixel match with Lightroom.
+It never writes over the photo, and won't replace another file unless you add `--force`.
 
 ## Building a test set from camera files
 
