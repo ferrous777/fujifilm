@@ -501,8 +501,8 @@ impl Studio {
                 path.display(),
                 self.recipe.base_simulation
             ),
-            Ok(path) if self.recipe.lut.is_some() => format!(
-                "Wrote {}, without the colour grade: a Lightroom preset can't carry one.",
+            Ok(path) if self.recipe.is_graded() => format!(
+                "Wrote {}, without the colour grade or grading nodes: a Lightroom preset can't carry them.",
                 path.display()
             ),
             Ok(path) => format!("Wrote {}", path.display()),
@@ -598,6 +598,20 @@ impl Studio {
         );
 
         ui.separator();
+        if !self.recipe.grade.nodes.is_empty() {
+            ui.strong("Grading nodes");
+            for (index, node) in self.recipe.grade.nodes.iter().enumerate() {
+                ui.label(node_label(index, node));
+            }
+            ui.label(
+                egui::RichText::new(
+                    "Set in the recipe file, under grade. They run in this order, before the colour grade.",
+                )
+                .small()
+                .weak(),
+            );
+            ui.separator();
+        }
         if let Some(name) = self.recipe.lut.clone() {
             ui.horizontal(|ui| {
                 ui.label(format!("Grade: {name}")).on_hover_text(
@@ -979,6 +993,21 @@ fn preset_gallery(
     picked
 }
 
+/// A node's line in the controls: its place, its name, and what it works on.
+fn node_label(index: usize, node: &fuji2lr::tools::Node) -> String {
+    let name = if node.name.is_empty() {
+        "Unnamed"
+    } else {
+        &node.name
+    };
+    let reach = if node.select.is_everything() {
+        "whole picture"
+    } else {
+        "selection"
+    };
+    format!("{}. {name} ({reach})", index + 1)
+}
+
 /// Whether a finished render is for the newest request.
 fn is_current(generation: u64, newest: u64) -> bool {
     generation == newest
@@ -1298,6 +1327,26 @@ mod tests {
         recipe.lut = Some("nowhere.cube".into());
         assert!(studio.grade_of(&recipe).is_none());
         assert!(studio.status.contains("nowhere.cube"), "{}", studio.status);
+    }
+
+    #[test]
+    fn a_node_is_listed_with_its_place_and_reach() {
+        use fuji2lr::tools::{Band, Key, Node, Selection};
+        let mut node = Node::default();
+        assert_eq!(node_label(0, &node), "1. Unnamed (whole picture)");
+        node.name = "Shadows".into();
+        node.select = Selection {
+            key: Key {
+                luminance: Some(Band {
+                    low: 0.0,
+                    high: 0.3,
+                    soft: 0.1,
+                }),
+                ..Key::default()
+            },
+            invert: false,
+        };
+        assert_eq!(node_label(2, &node), "3. Shadows (selection)");
     }
 
     #[test]

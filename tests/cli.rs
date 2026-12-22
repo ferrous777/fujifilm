@@ -288,6 +288,65 @@ fn a_graded_recipe_is_previewed_with_its_grade_and_exported_with_a_note() {
         "{stdout}"
     );
 
+    // Grading nodes are previewed too: this one takes the colour out of a red photo.
+    let red = dir.path().join("red.png");
+    image::RgbImage::from_pixel(4, 4, image::Rgb([200, 60, 50]))
+        .save(&red)
+        .unwrap();
+    let preview_red = |name: &str| {
+        let out = dir.path().join(name);
+        let run = Command::new(env!("CARGO_BIN_EXE_fuji2lr-preview"))
+            .arg(&red)
+            .arg("--recipes")
+            .arg(&recipes)
+            .arg("-o")
+            .arg(&out)
+            .output()
+            .unwrap();
+        assert!(
+            run.status.success(),
+            "{}",
+            String::from_utf8_lossy(&run.stderr)
+        );
+        *image::open(&out).unwrap().to_rgb8().get_pixel(1, 1)
+    };
+    std::fs::write(&recipes, recipe("")).unwrap();
+    let coloured = preview_red("red-plain.png");
+    let nodes = "    grade:\n      - name: Reds to grey\n        select: { hue: red }\n        saturation: 0\n";
+    std::fs::write(&recipes, recipe(nodes)).unwrap();
+    let muted = preview_red("red-muted.png");
+    assert!(coloured[0] > coloured[2] + 60, "{coloured:?}");
+    assert!(muted[0].abs_diff(muted[2]) < 12, "{muted:?}");
+    let run = Command::new(env!("CARGO_BIN_EXE_fuji2lr"))
+        .arg(&recipes)
+        .arg("-o")
+        .arg(dir.path().join("out-nodes"))
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&run.stdout);
+    assert!(
+        run.status.success() && stdout.contains("grading nodes"),
+        "{stdout}"
+    );
+    let listed = Command::new(env!("CARGO_BIN_EXE_fuji2lr"))
+        .arg(&recipes)
+        .arg("--list")
+        .output()
+        .unwrap();
+    assert!(String::from_utf8_lossy(&listed.stdout).contains("1 node"));
+
+    // A node setting out of range is refused with its place.
+    std::fs::write(&recipes, recipe("    grade:\n      - contrast: 7\n")).unwrap();
+    let run = Command::new(env!("CARGO_BIN_EXE_fuji2lr"))
+        .arg(&recipes)
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(
+        !run.status.success() && stderr.contains("[grade.1.contrast]"),
+        "{stderr}"
+    );
+
     // A grade that is neither built in nor a file beside the recipes is refused by name.
     std::fs::write(&recipes, recipe("    lut: \"Nope\"\n")).unwrap();
     let run = Command::new(env!("CARGO_BIN_EXE_fuji2lr"))

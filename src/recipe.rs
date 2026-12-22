@@ -233,6 +233,7 @@ struct RawRecipe {
     color_chrome_fx_blue: Strength,
     group: Option<String>,
     lut: Option<String>,
+    grade: Option<Vec<crate::tools::spec::RawNode>>,
 }
 
 /// A validated recipe, ready for mapping.
@@ -256,6 +257,9 @@ pub struct Recipe {
     /// A colour grade for the finished picture: a built-in grade's name (see
     /// [`crate::grade::Grade`]) or a `.cube` file beside the recipe file.
     pub lut: Option<String>,
+    /// Grading nodes, run in order on the rendered picture, before `lut`. See
+    /// [`crate::tools`].
+    pub grade: crate::tools::Stack,
 }
 
 impl Recipe {
@@ -277,7 +281,14 @@ impl Recipe {
             color_chrome_fx_blue: Strength::Off,
             group: None,
             lut: None,
+            grade: crate::tools::Stack::default(),
         }
+    }
+
+    /// Whether the recipe carries something a Lightroom preset can't: a colour grade or
+    /// grading nodes.
+    pub fn is_graded(&self) -> bool {
+        self.lut.is_some() || !self.grade.nodes.is_empty()
     }
 }
 
@@ -348,6 +359,7 @@ impl TryFrom<RawRecipe> for Recipe {
         check_range(&mut errors, "sharpness", raw.sharpness, -4, 4);
         check_range(&mut errors, "noise_reduction", raw.noise_reduction, -4, 4);
         check_range(&mut errors, "clarity", raw.clarity, -5, 5);
+        let grade = crate::tools::spec::stack(&raw.grade.unwrap_or_default(), &mut errors);
 
         if !errors.is_empty() {
             return Err(errors);
@@ -369,6 +381,7 @@ impl TryFrom<RawRecipe> for Recipe {
             color_chrome_fx_blue: raw.color_chrome_fx_blue,
             group: raw.group,
             lut: raw.lut,
+            grade,
         })
     }
 }
