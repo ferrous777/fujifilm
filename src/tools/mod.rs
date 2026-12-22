@@ -10,6 +10,7 @@
 //! - [`correction`]: exposure and printer lights, the lift/gamma/gain/offset wheels,
 //!   contrast, hue and saturation vectors, and density.
 //! - [`curve`]: the curves those tools read ("hue vs hue", "lum vs sat" and the rest).
+//! - [`spec`]: nodes as a recipe file writes them, under its `grade` key.
 //!
 //! Work happens in OkLab, as in the rest of the renderer, so a hue is an OkLCh hue angle
 //! (see [`hue_named`] for where the familiar colours sit).
@@ -17,6 +18,7 @@
 pub mod correction;
 pub mod curve;
 pub mod key;
+pub mod spec;
 
 use crate::looks::Lut3d;
 use crate::render::{into_gamut, linear_to_oklab, linear_to_srgb, srgb_to_linear};

@@ -58,9 +58,9 @@ fn print_table(title: &str, recipes: &[Recipe], first_number: usize) {
 }
 
 fn list(recipes: &[Recipe]) {
-    // Recipes with a colour grade get a table of their own, naming the grade.
+    // Recipes with a colour grade or grading nodes get a table of their own, naming them.
     let (graded, plain): (Vec<Recipe>, Vec<Recipe>) =
-        recipes.iter().cloned().partition(|r| r.lut.is_some());
+        recipes.iter().cloned().partition(Recipe::is_graded);
     let split = plain.len().min(5);
     print_table("Community Recipes", &plain[..split], 1);
     print_table("Baseline Simulations", &plain[split..], split + 1);
@@ -79,8 +79,22 @@ fn list(recipes: &[Recipe]) {
             plain.len() + 1 + i,
             r.preset_name,
             r.base_simulation.name(),
-            r.lut.as_deref().unwrap_or_default()
+            grade_summary(r)
         );
+    }
+}
+
+/// What a graded recipe carries: its nodes, its colour grade, or both.
+fn grade_summary(recipe: &Recipe) -> String {
+    let nodes = match recipe.grade.nodes.len() {
+        0 => None,
+        1 => Some("1 node".to_owned()),
+        n => Some(format!("{n} nodes")),
+    };
+    match (nodes, recipe.lut.as_deref()) {
+        (Some(nodes), Some(lut)) => format!("{nodes}, then {lut}"),
+        (Some(nodes), None) => nodes,
+        (None, lut) => lut.unwrap_or_default().to_owned(),
     }
 }
 
@@ -134,11 +148,12 @@ fn run(args: Args) -> Result<()> {
         shown.display()
     );
 
-    let graded = recipes.iter().filter(|r| r.lut.is_some()).count();
+    let graded = recipes.iter().filter(|r| r.is_graded()).count();
     if graded > 0 {
         println!(
-            "  Note: {graded} preset(s) name a colour grade (lut). A Lightroom preset can't \
-             carry one, so those were written without it; see it in fuji2lr-preview or the studio."
+            "  Note: {graded} preset(s) carry a colour grade (lut) or grading nodes (grade). A \
+             Lightroom preset can't carry either, so those were written without them; see \
+             them in fuji2lr-preview or the studio."
         );
     }
 

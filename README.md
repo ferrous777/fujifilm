@@ -224,6 +224,80 @@ fuji2lr-luts -o luts/ --name "Teal and Orange" --size 65
 The grades are fuji2lr's own, made from published descriptions of each look, not measured
 from film or copied from another product.
 
+## Grading nodes
+
+A colour grade is one look for the whole picture. Grading nodes are the tools a colourist
+builds a look with, and a recipe can carry a list of them under `grade`. Each node is one
+idea: a **selection** (which pixels) and a **correction** (what happens to them). They run
+in order on the rendered picture, each on what the one before it left, and the recipe's
+`lut` goes on last, over them.
+
+```yaml
+  - preset_name: "Late Summer"
+    base_simulation: "Classic Negative"
+    grade:
+      # A primary: no selection, so the whole picture.
+      - name: "Print contrast"
+        contrast: 0.15
+        lum_vs_sat: [[0.6, 1.0], [1.0, 0.5]]     # colour thins toward white
+
+      # Select all the yellows and draw them toward orange.
+      - name: "Yellows toward orange"
+        select:
+          hue: { center: yellow, width: 50, soft: 20 }
+        hue_shift: -15
+        hue_squeeze: { toward: 80, amount: 0.4 }
+
+      # Only the shadows, pushed toward teal.
+      - name: "Teal shadows"
+        select:
+          luminance: { low: 0.0, high: 0.3, soft: 0.2 }
+        lift: { hue: teal, amount: 0.03 }
+```
+
+**Selecting** (`select`). Every part given narrows the selection; with none, the node works
+on the whole picture.
+
+| Key | What it selects |
+| --- | --- |
+| `hue` | A range of hues: a hue (`yellow`, 40° wide), `[from, to]` going up the wheel, or `{ center, width, soft }` |
+| `saturation` | `[low, high]` or `{ low, high, soft }`; 0 is grey, 1 the most vivid colours |
+| `luminance` | The same, by level: 0 is black, 1 is white, as on the histogram |
+| `invert` | `true` works on everything the selection leaves out |
+
+A hue is a name (`red`, `orange`, `yellow`, `green`, `aqua`, `blue`, `purple`, `magenta`,
+and `cyan`, `teal`, `skin`, `foliage`, `sky`) or an angle in degrees on the OkLCh wheel,
+where red is 25, yellow 100, green 140, aqua 195 and blue 255.
+
+**Correcting.** Everything is neutral unless set.
+
+| Key | What it does |
+| --- | --- |
+| `exposure` | Stops of light. Added light rolls off into white instead of clipping |
+| `printer_lights` | `[red, green, blue]` in the film lab's points: twelve to a stop |
+| `temperature`, `tint` | Warmer or cooler, magenta or green, -100 to 100 |
+| `flare` | Stray light: positive veils the blacks, negative deepens them without clipping |
+| `offset`, `lift`, `gamma`, `gain` | The colour wheels: `{ hue, amount, level }`. Lift works on the shadows, gain on the highlights, gamma between, offset on everything |
+| `contrast`, `pivot` | An S-curve of contrast (-1 to 1) about a level that stays put (0.45) |
+| `tone_curve` | A custom curve of `[level, level]` points |
+| `hue_shift` | Turns the selected hues, in degrees |
+| `hue_squeeze` | `{ toward, amount }`: draws hues toward one hue (1 makes them all that hue), or apart (negative) |
+| `saturation`, `vibrance` | A multiplier (0 is black and white); vibrance favours muted colours |
+| `density` | Saturated colours get darker, as film dyes do |
+| `hue_vs_hue`, `hue_vs_sat`, `hue_vs_lum` | Curves over the hues, as `[hue, value]` points: degrees of shift, a saturation multiplier, a lightness change |
+| `lum_vs_sat`, `sat_vs_sat`, `sat_vs_lum` | Curves over level or saturation (0 to 1), as `[x, value]` points |
+| `mix` | How much of the node is kept, 0 to 1 |
+
+A curve passes smoothly through every point it is given and holds flat beyond them, so to
+change one range and leave the rest, fence it: `hue_vs_sat: [[yellow, 1], [green, 0.6],
+[aqua, 1]]` mutes the greens only.
+
+The tools are modelled on what a grading suite does (printer lights from the film lab, the
+wheels from the telecine, keys and curves from DaVinci Resolve, Baselight and Lustre).
+[docs/colour-grading.md](docs/colour-grading.md) is the research: which machines, what each
+control does, and where colourists say to use it. Like a colour grade, nodes show in
+`fuji2lr-preview` and the studio, and a Lightroom preset is written without them.
+
 ## fuji2lr studio: adjust a recipe on your own photo
 
 A window for building recipes by eye. Drop a photo on it, pick or tweak a recipe, and see the
@@ -327,6 +401,7 @@ fujifilm/
 │   ├── bin/fuji2lr-compare.rs  # Compare an edited photo with a reference film photo
 │   ├── bin/fuji2lr-luts.rs     # List the colour grades or write them as .cube LUTs
 │   ├── grade.rs           # Colour grades and the LUTs baked from them
+│   ├── tools/             # Grading nodes: qualifier, wheels, curves, and their recipe form
 │   ├── compare.rs         # Image comparison metrics
 │   ├── lib.rs             # Library entry point
 │   ├── recipe.rs          # YAML loading and validation
@@ -340,6 +415,8 @@ fujifilm/
 │   └── fixtures/
 ├── schema/
 │   └── recipe_schema.json # JSON Schema for editor validation of recipe files
+├── docs/
+│   └── colour-grading.md  # How films are graded, and what fuji2lr takes from it
 ├── recipes/
 │   └── recipes.yaml       # Built-in recipes
 ├── examples/

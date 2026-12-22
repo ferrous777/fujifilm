@@ -61,3 +61,28 @@ recipes:
     # Color Chrome FX Blue — deepens saturated blues.
     # Options: "Off" | "Weak" | "Strong"
     color_chrome_fx_blue: "Off"
+
+    # Grading nodes (optional): a colourist's tools, run in order on the
+    # rendered picture. Each node selects some pixels and corrects them.
+    # They show in fuji2lr-preview and the studio; a Lightroom preset
+    # can't carry them. See the README's "Grading nodes" for every key.
+    grade:
+      # A primary: no selection, so it works on the whole picture.
+      - name: "Print contrast"
+        contrast: 0.15
+        pivot: 0.45
+        lum_vs_sat: [[0.6, 1.0], [1.0, 0.5]]   # colour thins toward white
+
+      # A secondary: select all the yellows and draw them toward orange.
+      - name: "Yellows toward orange"
+        select:
+          hue: { center: yellow, width: 50, soft: 20 }
+        hue_shift: -15
+        hue_squeeze: { toward: 80, amount: 0.4 }
+        saturation: 1.1
+
+      # A zone: only the shadows, pushed toward teal with the lift wheel.
+      - name: "Teal shadows"
+        select:
+          luminance: { low: 0.0, high: 0.3, soft: 0.2 }
+        lift: { hue: teal, amount: 0.03 }
