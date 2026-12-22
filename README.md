@@ -134,7 +134,7 @@ See `examples/custom_recipe.yaml` for a fully annotated template.
 
 ## Included recipes
 
-`recipes/recipes.yaml` ships with 51 ready-to-use recipes: Kodachrome, Ektachrome, Portra, Ektar, Gold, UltraMax, ColorPlus, ProImage, Vision3, Tri-X, T-Max and Double-X emulations, a baseline preset for every Fujifilm film simulation, and ten graded looks (see [Colour grades](#colour-grades)). Run `fuji2lr recipes/recipes.yaml --list` to see them all.
+`recipes/recipes.yaml` ships with 64 ready-to-use recipes: Kodachrome, Ektachrome, Portra, Ektar, Gold, UltraMax, ColorPlus, ProImage, Vision3, Tri-X, T-Max and Double-X emulations, a baseline preset for every Fujifilm film simulation, ten graded looks (see [Colour grades](#colour-grades)) and thirteen studio grades built from grading nodes (see [Studio grades](#studio-grades)). Run `fuji2lr recipes/recipes.yaml --list` to see them all.
 
 ## Importing into Lightroom
 
@@ -319,6 +319,32 @@ wheels from the telecine, keys and curves from DaVinci Resolve, Baselight and Lu
 [docs/colour-grading.md](docs/colour-grading.md) is the research: which machines, what each
 control does, and where colourists say to use it. Like a colour grade, nodes show in
 `fuji2lr-preview` and the studio, and a Lightroom preset is written without them.
+
+### Studio grades
+
+`recipes/recipes.yaml` ends with thirteen presets built from nodes (the "Fuji2LR — Studio
+Grades" group). Each is a short node tree of the kind a colourist builds, and each node is
+named in the file for what it does, so they are also worked examples to copy from.
+
+| Preset | What it does | Selects by |
+| --- | --- | --- |
+| Big Screen | Teal and orange done with keys: cool hues gathered on teal, warm on orange, the subject lifted off a cooler background | hue, tone, subject |
+| Portrait Light | Skin drawn onto the skin-tone line, subject up, background down and cooler, a pool of light | skin key, subject, window |
+| Fast Fifty | What is behind the subject and far away goes out of focus | subject, depth |
+| Deep Field | The far distance cooler, paler and veiled; the near ground warmer and harder | depth |
+| Autumn | Selects all the greens and gathers them on amber | hue |
+| Emerald | Every green drawn to one deep emerald and printed down | hue |
+| Polarised Sky | The blue of the sky deepened, with a gradient from the top | hue from the photo, window |
+| Red Thread | Everything but strong red in black and white | hue and saturation, cleaned |
+| Noir | Acros with the sky darkened and skin lifted by their colour in the photo, edges burned in | hue from the photo, window |
+| Golden Halation | Timed warm with printer lights, red halation, then the Print Film grade | whole picture |
+| Neon Night | Warm hues to magenta and cool to cyan, with skin marked first and kept out | hue, outside, tone |
+| Moonrise | Day for night, the sky printed deeper, the subject left a little light | hue from the photo, tone, subject |
+| Pastel Matte | A matte curve, mint greens, powder blues, lavender shadows | hue, tone |
+
+Presets that select the subject or a depth need the scene models (below). Without them
+those nodes are left out and the rest of the look still shows, and the same holds on a
+photo with no subject.
 
 ## Subject and depth
 

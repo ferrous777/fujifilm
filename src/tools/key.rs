@@ -77,7 +77,7 @@ pub struct Key {
 
 /// Below this chroma a colour is too close to grey for its hue to mean anything, so a hue
 /// key lets go of it; by the second figure the hue counts in full.
-const HUE_FLOOR: [f32; 2] = [0.008, 0.03];
+const HUE_FLOOR: [f32; 2] = [0.008, 0.02];
 
 impl Key {
     /// Whether the key selects every pixel.
@@ -174,7 +174,7 @@ mod tests {
         assert_eq!(key.matte(lab([0.2, 0.3, 0.9])), 0.0, "blue");
         assert_eq!(key.matte(lab([0.5; 3])), 0.0, "grey has no hue to key");
         // A barely yellow grey is only partly taken, so the key has no hard edge at grey.
-        let faint = key.matte(lab([0.52, 0.52, 0.46]));
+        let faint = key.matte(lab([0.52, 0.52, 0.485]));
         assert!(faint > 0.0 && faint < 1.0, "{faint}");
     }
 

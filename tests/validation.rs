@@ -13,9 +13,57 @@ fn err(yaml: &str) -> String {
 fn bundled_recipes_load() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let recipes = load_recipes(&root.join("recipes/recipes.yaml")).unwrap();
-    assert_eq!(recipes.len(), 51);
+    assert_eq!(recipes.len(), 64);
     assert_eq!(recipes[0].preset_name, "Kodachrome 25");
     assert_eq!(recipes[0].dynamic_range, DynamicRange::Dr200);
+    // Presets are written to files by name, so no two share one.
+    let mut names: Vec<&str> = recipes.iter().map(|r| r.preset_name.as_str()).collect();
+    names.sort_unstable();
+    let count = names.len();
+    names.dedup();
+    assert_eq!(names.len(), count, "two presets share a name");
+}
+
+#[test]
+fn the_studio_grades_use_the_grading_tools() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let recipes = load_recipes(&root.join("recipes/recipes.yaml")).unwrap();
+    let studio: Vec<_> = recipes
+        .iter()
+        .filter(|r| r.group.as_deref() == Some("Fuji2LR — Studio Grades"))
+        .collect();
+    assert_eq!(studio.len(), 13);
+    for recipe in &studio {
+        let nodes = &recipe.grade.nodes;
+        assert!(nodes.len() >= 2, "{}", recipe.preset_name);
+        assert!(
+            nodes.iter().all(|node| !node.name.is_empty()),
+            "{}: every node says what it is for",
+            recipe.preset_name
+        );
+        // A node that only marks a place for the next one is the only kind that may
+        // change nothing itself.
+        for (index, node) in nodes.iter().enumerate() {
+            let marks = nodes.get(index + 1).is_some_and(|next| next.select.outside);
+            assert!(
+                !node.is_neutral() || marks,
+                "{}: node '{}' does nothing",
+                recipe.preset_name,
+                node.name
+            );
+        }
+    }
+    // Between them they select by hue, by tone, by place, by subject and by depth.
+    let any = |test: &dyn Fn(&fuji2lr::tools::Node) -> bool| {
+        studio.iter().any(|r| r.grade.nodes.iter().any(test))
+    };
+    assert!(any(&|n| n.select.key.hue.is_some()));
+    assert!(any(&|n| n.select.key.luminance.is_some()));
+    assert!(any(&|n| n.select.window.is_some()));
+    assert!(any(&|n| n.select.part.is_some()));
+    assert!(any(&|n| n.select.depth.is_some()));
+    assert!(any(&|n| n.select.from_photo));
+    assert!(any(&|n| !n.effects.is_none()));
 }
 
 #[test]
