@@ -26,7 +26,7 @@ fn converts_all_recipes_and_zips_them() {
         String::from_utf8_lossy(&status.stderr)
     );
     let stdout = String::from_utf8_lossy(&status.stdout);
-    assert!(stdout.contains("Generated 51 preset(s)"), "{stdout}");
+    assert!(stdout.contains("Generated 64 preset(s)"), "{stdout}");
 
     let xmp = std::fs::read_to_string(out.path().join("Kodachrome 64.xmp")).unwrap();
     assert!(xmp.contains(r#"crs:CameraProfile="Camera CLASSIC CHROME""#));
@@ -34,7 +34,7 @@ fn converts_all_recipes_and_zips_them() {
 
     let zip_file = std::fs::File::open(out.path().join("Fuji2LR_Presets.zip")).unwrap();
     let archive = zip::ZipArchive::new(zip_file).unwrap();
-    assert_eq!(archive.len(), 51);
+    assert_eq!(archive.len(), 64);
 }
 
 #[test]
@@ -98,7 +98,11 @@ fn list_mode() {
     let stdout = String::from_utf8_lossy(&status.stdout);
     assert!(stdout.contains("Community Recipes (5)"));
     assert!(stdout.contains("Baseline Simulations (36)"));
-    assert!(stdout.contains("Graded Looks (10)"));
+    assert!(stdout.contains("Graded Looks (23)"));
+    assert!(
+        stdout.contains("8 nodes"),
+        "the studio grades list their nodes"
+    );
     assert!(stdout.contains("Kodachrome 25"));
 }
 
