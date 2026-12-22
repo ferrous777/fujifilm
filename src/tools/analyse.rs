@@ -114,7 +114,7 @@ impl Model {
         let partial = dir.join(format!("{}.part", self.file));
         let status = Command::new("curl")
             .args(["--fail", "--location", "--silent", "--show-error"])
-            .args(["--proto", "=https", "--output"])
+            .args(["--proto", "=https", "--proto-redir", "=https", "--output"])
             .arg(&partial)
             .arg(self.url)
             .status()

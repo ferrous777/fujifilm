@@ -24,10 +24,10 @@ use fuji2lr::recipe::WhiteBalance;
 use fuji2lr::recipe::{
     DynamicRange, GrainSize, Recipe, Sensor, Simulation, Strength, WhiteBalanceMode,
 };
-use fuji2lr::render::{Image, render_recipe};
+use fuji2lr::render::{Image, render_recipe, render_selection};
 use fuji2lr::tools::Mattes;
 use fuji2lr::tools::analyse::{Analyst, MODELS, models_dir};
-use fuji2lr::{PresetIds, load_recipes, write_new_xmp};
+use fuji2lr::{PresetIds, load_recipes, write_new_file, write_new_xmp};
 
 /// The preview is rendered at most this many pixels on its long side.
 const PREVIEW_SIDE: usize = 1600;
@@ -40,6 +40,11 @@ const GALLERY_COLUMNS: usize = 2;
 const HISTOGRAM_HEIGHT: f32 = 120.0;
 /// Where exported presets go, beside the photo.
 const PRESET_FOLDER: &str = "Fuji2LR Presets";
+/// Where exported photos go, beside the photo, and the longest side they are rendered at:
+/// a full-size render holds several copies of the picture in memory at once.
+const PHOTO_FOLDER: &str = "Fuji2LR Photos";
+const EXPORT_SIDE: usize = 6000;
+const EXPORT_QUALITY: u8 = 93;
 
 fn main() -> eframe::Result {
     let args: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
@@ -73,6 +78,8 @@ struct Job {
     grade: Option<Arc<Lut3d>>,
     /// What is known about the photo, for nodes that select by its subject or depth.
     mattes: Option<Arc<Mattes>>,
+    /// The node whose selection is wanted in place of the picture: white where it works.
+    show: Option<usize>,
 }
 
 /// What a gallery preview shows: a film simulation by itself, a colour grade by itself, or a
@@ -123,6 +130,15 @@ struct Studio {
     /// Photos for the analyst to look at, and what it found.
     looks: Sender<(u64, Arc<Image>)>,
     looked: Receiver<Looked>,
+    /// Which of the recipe's nodes are switched off here, by place. Not part of the recipe:
+    /// it is for seeing what a node does.
+    nodes_off: Vec<bool>,
+    /// The node whose selection is shown in place of the picture, if any.
+    showing: Option<usize>,
+    /// Whether a photo is being exported, and how each export ended.
+    exporting: bool,
+    exported_tx: Sender<Result<PathBuf, String>>,
+    exported: Receiver<Result<PathBuf, String>>,
     /// Where the models are kept, and whether they are being fetched now.
     models: PathBuf,
     fetching: bool,
@@ -166,13 +182,19 @@ impl Studio {
                     job = newer;
                 }
                 let mattes = job.mattes.as_deref().cloned().unwrap_or_default();
-                let image = render_recipe(
-                    &job.photo,
-                    &job.recipe,
-                    job.lut.as_deref(),
-                    job.grade.as_deref(),
-                    &mattes.scene(),
-                );
+                let lut = job.lut.as_deref();
+                let selection = job.show.and_then(|node| {
+                    render_selection(&job.photo, &job.recipe, lut, &mattes.scene(), node)
+                });
+                let image = selection.unwrap_or_else(|| {
+                    render_recipe(
+                        &job.photo,
+                        &job.recipe,
+                        lut,
+                        job.grade.as_deref(),
+                        &mattes.scene(),
+                    )
+                });
                 if result_tx.send((job.generation, image)).is_err() {
                     return;
                 }
@@ -226,7 +248,13 @@ impl Studio {
             }
         });
         let (fetched_tx, fetched) = channel();
+        let (exported_tx, exported) = channel();
         Self {
+            nodes_off: Vec::new(),
+            showing: None,
+            exporting: false,
+            exported_tx,
+            exported,
             mattes: None,
             photo_number: 0,
             looks,
@@ -280,6 +308,7 @@ impl Studio {
                 self.status = format!("{} recipes from {}", recipes.len(), file_name(path));
                 self.selected = (!recipes.is_empty()).then_some(0);
                 self.recipes = recipes;
+                self.reset_nodes();
                 self.recipe_file = Some(path.to_path_buf());
             }),
             "cube" => Lut3d::load(path).map(|lut| {
@@ -561,7 +590,33 @@ impl Studio {
     fn pick(&mut self, index: usize) {
         self.recipe = self.recipes[index].clone();
         self.selected = Some(index);
+        self.reset_nodes();
         self.request_render();
+    }
+
+    /// A new recipe starts with every node on and no selection shown.
+    fn reset_nodes(&mut self) {
+        self.nodes_off.clear();
+        self.showing = None;
+    }
+
+    /// Whether node `index` is switched off here.
+    fn node_is_off(&self, index: usize) -> bool {
+        self.nodes_off.get(index).copied().unwrap_or(false)
+    }
+
+    /// Switches node `index` on or off.
+    fn set_node_off(&mut self, index: usize, off: bool) {
+        if self.nodes_off.len() <= index {
+            self.nodes_off.resize(index + 1, false);
+        }
+        self.nodes_off[index] = off;
+    }
+
+    /// Shows node `index`'s selection in place of the picture, or the picture again if it
+    /// is the one already shown.
+    fn toggle_showing(&mut self, index: usize) {
+        self.showing = (self.showing != Some(index)).then_some(index);
     }
 
     /// Switches the gallery's previews on or off. Either way a new set starts: switching
@@ -594,7 +649,7 @@ impl Studio {
         let Some(photo) = self.photo.clone() else {
             return;
         };
-        let recipe = self.recipe.clone();
+        let recipe = with_nodes_off(&self.recipe, &self.nodes_off);
         let grade = self.grade_of(&recipe);
         self.generation += 1;
         let _ = self.jobs.send(Job {
@@ -604,7 +659,43 @@ impl Studio {
             lut: self.lut.clone(),
             grade,
             mattes: self.mattes.clone(),
+            show: self.showing,
         });
+    }
+
+    /// Renders the photo itself (not the preview) with the recipe on screen and writes it
+    /// as a JPEG into a "Fuji2LR Photos" folder beside it, never replacing a file. The work
+    /// is done apart from the window; the status line says how it ended.
+    fn export_photo(&mut self, ctx: &egui::Context) {
+        let Some(path) = self.photo_path.clone() else {
+            self.status = "Open a photo to export.".into();
+            return;
+        };
+        if self.exporting {
+            return;
+        }
+        self.exporting = true;
+        self.status = format!("Exporting {}…", file_name(&path));
+        let recipe = with_nodes_off(&self.recipe, &self.nodes_off);
+        let grade = self.grade_of(&recipe);
+        let (lut, mattes) = (self.lut.clone(), self.mattes.clone());
+        let (done, ctx) = (self.exported_tx.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            let mattes = mattes.as_deref().cloned().unwrap_or_default();
+            let result = export_photo(&path, &recipe, lut.as_deref(), grade.as_deref(), &mattes)
+                .map_err(|e| format!("{e:#}"));
+            let _ = done.send(result);
+            ctx.request_repaint();
+        });
+    }
+
+    /// Takes the end of an export.
+    fn take_export(&mut self, result: Result<PathBuf, String>) {
+        self.exporting = false;
+        self.status = match result {
+            Ok(path) => format!("Wrote {}", path.display()),
+            Err(e) => format!("Couldn't export the photo: {e}"),
+        };
     }
 
     /// Writes the recipe as a preset into a "Fuji2LR Presets" folder beside the photo, never
@@ -725,8 +816,30 @@ impl Studio {
         ui.separator();
         if !self.recipe.grade.nodes.is_empty() {
             ui.strong("Grading nodes");
-            for (index, node) in self.recipe.grade.nodes.iter().enumerate() {
-                ui.label(node_label(index, node));
+            for index in 0..self.recipe.grade.nodes.len() {
+                let label = node_label(index, &self.recipe.grade.nodes[index]);
+                ui.horizontal(|ui| {
+                    let mut on = !self.node_is_off(index);
+                    if ui
+                        .checkbox(&mut on, label)
+                        .on_hover_text("Switch the node off to see the picture without it")
+                        .changed()
+                    {
+                        self.set_node_off(index, !on);
+                        changed = true;
+                    }
+                    let shown = self.showing == Some(index);
+                    if ui
+                        .selectable_label(shown, "Show")
+                        .on_hover_text(
+                            "Show what the node selects: white where it works, black where it doesn't",
+                        )
+                        .clicked()
+                    {
+                        self.toggle_showing(index);
+                        changed = true;
+                    }
+                });
             }
             ui.label(
                 egui::RichText::new(
@@ -782,6 +895,16 @@ impl Studio {
         }
         if ui.button("Export Lightroom preset").clicked() {
             self.export();
+        }
+        let export_photo = egui::Button::new("Export photo");
+        if ui
+            .add_enabled(!self.exporting && self.photo_path.is_some(), export_photo)
+            .on_hover_text(
+                "Write the photo with this recipe, its nodes and its grade as a JPEG in a Fuji2LR Photos folder beside it",
+            )
+            .clicked()
+        {
+            self.export_photo(ui.ctx());
         }
         if fetch {
             self.fetch_models(ui.ctx());
@@ -866,6 +989,9 @@ impl eframe::App for Studio {
         }
         while let Ok(result) = self.fetched.try_recv() {
             self.take_fetch(result);
+        }
+        while let Ok(result) = self.exported.try_recv() {
+            self.take_export(result);
         }
         // A let chain is fine here: the studio needs Rust 1.95 for egui anyway.
         if self.original.is_none()
@@ -1144,6 +1270,46 @@ fn preset_gallery(
             }
         });
     picked
+}
+
+/// The recipe with the nodes marked in `off` (by place) switched off: they keep their place
+/// in the stack, so a node that only marks a place for the next still does, but change
+/// nothing themselves.
+fn with_nodes_off(recipe: &Recipe, off: &[bool]) -> Recipe {
+    let mut recipe = recipe.clone();
+    for (node, off) in recipe.grade.nodes.iter_mut().zip(off) {
+        if *off {
+            node.mix = 0.0;
+        }
+    }
+    recipe
+}
+
+/// Renders the photo at `path` with a recipe and writes it as a JPEG beside it, in a
+/// "Fuji2LR Photos" folder, named for the photo and the recipe. Never replaces a file.
+fn export_photo(
+    path: &Path,
+    recipe: &Recipe,
+    lut: Option<&Lut3d>,
+    grade: Option<&Lut3d>,
+    mattes: &Mattes,
+) -> anyhow::Result<PathBuf> {
+    let photo = Image::open(path)?.downscaled(EXPORT_SIDE);
+    let rendered = render_recipe(&photo, recipe, lut, grade, &mattes.scene());
+    let mut encoded = std::io::Cursor::new(Vec::new());
+    let encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut encoded, EXPORT_QUALITY);
+    rendered.to_rgb_image().write_with_encoder(encoder)?;
+    let dir = path
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join(PHOTO_FOLDER);
+    let stem = path
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "photo".into());
+    let name = format!("{stem} - {}", recipe.preset_name);
+    write_new_file(&encoded.into_inner(), &dir, &name, "jpg")
 }
 
 /// A node's line in the controls: its place, its name, and what it works on.
@@ -1510,6 +1676,98 @@ mod tests {
         studio.fetching = true;
         studio.take_fetch(Err("offline".into()));
         assert!(!studio.fetching && studio.status.contains("offline"));
+    }
+
+    #[test]
+    fn switching_a_node_off_keeps_its_place_and_a_new_recipe_starts_afresh() {
+        use fuji2lr::tools::{Correction, Node};
+        let node = |saturation| Node {
+            correction: Correction {
+                saturation,
+                ..Correction::default()
+            },
+            ..Node::default()
+        };
+        let mut graded = Recipe::new("Graded", Simulation::Provia);
+        graded.grade.nodes = vec![node(0.5), node(1.5)];
+        let mut studio = Studio::new(egui::Context::default());
+        studio.recipes = vec![graded.clone(), Recipe::new("Plain", Simulation::Provia)];
+        studio.pick(0);
+        assert!(!studio.node_is_off(0) && !studio.node_is_off(7));
+
+        studio.set_node_off(1, true);
+        assert!(studio.node_is_off(1) && !studio.node_is_off(0));
+        let rendered = with_nodes_off(&studio.recipe, &studio.nodes_off);
+        assert_eq!(rendered.grade.nodes.len(), 2, "the stack keeps its shape");
+        assert!(!rendered.grade.nodes[0].is_neutral() && rendered.grade.nodes[1].is_neutral());
+        assert_eq!(
+            studio.recipe.grade.nodes[1].mix, 1.0,
+            "the recipe is untouched"
+        );
+
+        studio.toggle_showing(0);
+        assert_eq!(studio.showing, Some(0));
+        studio.toggle_showing(1);
+        assert_eq!(studio.showing, Some(1));
+        studio.toggle_showing(1);
+        assert_eq!(studio.showing, None, "clicking it again shows the picture");
+
+        // Another preset: nothing is off and nothing is shown.
+        studio.toggle_showing(0);
+        studio.pick(1);
+        assert!(!studio.node_is_off(1) && studio.showing.is_none());
+    }
+
+    #[test]
+    fn a_photo_is_exported_beside_itself_and_never_over_a_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let photo = dir.path().join("DSCF0001.png");
+        image::RgbImage::from_pixel(6, 4, image::Rgb([200, 60, 50]))
+            .save(&photo)
+            .unwrap();
+        let mut recipe = Recipe::new("Red/Thread", Simulation::Provia);
+        recipe.grade.nodes = vec![fuji2lr::tools::Node {
+            correction: fuji2lr::tools::Correction {
+                saturation: 0.0,
+                ..Default::default()
+            },
+            ..Default::default()
+        }];
+        let first = export_photo(&photo, &recipe, None, None, &Mattes::default()).unwrap();
+        assert_eq!(
+            first,
+            dir.path()
+                .join(PHOTO_FOLDER)
+                .join("DSCF0001 - Red_Thread.jpg")
+        );
+        let written = image::open(&first).unwrap().to_rgb8();
+        assert_eq!((written.width(), written.height()), (6, 4));
+        let pixel = written.get_pixel(2, 2);
+        assert!(pixel[0].abs_diff(pixel[2]) < 12, "the node ran: {pixel:?}");
+        // Again: a second file, and the first is as it was.
+        let second = export_photo(&photo, &recipe, None, None, &Mattes::default()).unwrap();
+        assert!(
+            second.ends_with("DSCF0001 - Red_Thread 2.jpg"),
+            "{second:?}"
+        );
+        assert!(first.is_file() && photo.is_file());
+        assert!(
+            export_photo(
+                &dir.path().join("none.jpg"),
+                &recipe,
+                None,
+                None,
+                &Mattes::default()
+            )
+            .is_err()
+        );
+
+        let mut studio = Studio::new(egui::Context::default());
+        studio.exporting = true;
+        studio.take_export(Ok(first.clone()));
+        assert!(!studio.exporting && studio.status.contains("DSCF0001 - Red_Thread.jpg"));
+        studio.take_export(Err("disk full".into()));
+        assert!(studio.status.contains("disk full"));
     }
 
     #[test]

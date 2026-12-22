@@ -409,6 +409,16 @@ The studio is built with the `scene` feature, so it finds each photo's subject a
 grading nodes that select by them. If the models aren't there yet, the controls say so under
 the recipe's nodes and offer to fetch them.
 
+A recipe's grading nodes are listed in the controls, in order. Untick a node to see the
+picture without it; **Show** puts what the node selects on screen in place of the picture,
+white where it works and black where it doesn't (a colourist's highlight view), and clicking
+it again brings the picture back. Neither changes the recipe.
+
+**Export photo** renders the photo itself (up to 6000 px on its long side) with the recipe,
+its nodes and its colour grade, and writes it as a JPEG in a `Fuji2LR Photos` folder beside
+the photo, named for the photo and the recipe, never replacing a file. This is how a look
+that a Lightroom preset can't carry leaves the studio.
+
 The preview uses the same renderer and looks as `fuji2lr-preview`, so the same caveats apply.
 A histogram at the bottom left shows red, green, blue and luminance on a black ground. Drag
 across it, or across the photo, to compare: left of the line is the original, right of it the

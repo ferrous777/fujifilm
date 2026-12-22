@@ -102,9 +102,12 @@ and cool it, so the subject separates.
 grades everything a key or window left out, which is how "brighten the face" becomes
 "darken everything else".
 
-*In fuji2lr:* a node's `select` holds a key (`hue`, `saturation`, `luminance`), with
-`invert` for the outside; the curves and vector tools are part of every node's correction.
-Windows, depth and subject mattes come next (see the roadmap at the end).
+*In fuji2lr:* a node's `select` holds a key (`hue`, `saturation`, `luminance`), a `window`,
+`subject` or `background`, a `depth` range, and `outside` or `invert`, with `clean` and
+`feather` to finish the matte; the curves and vector tools are part of every node's
+correction. The subject comes from U²-Net and the depth from MiDaS, two small networks run
+on the photo; `from: photo` keys from the photo as it was before the film simulation, the
+colourist's habit of pulling keys from a clean picture and adding the look afterwards.
 
 ## How a grade is put together
 
@@ -121,8 +124,9 @@ Colourists describe a fixed order, and many apply the same node tree to every sh
 4. **Texture**: halation, bloom and grain, each on its own node.
 
 *In fuji2lr:* a recipe's film simulation and settings are the normalised picture; its
-`grade` nodes run in order on top; its `lut` (a print stock or toning) goes on last, over
-them.
+`grade` nodes run in order on top, `glow` and `halation` among them; its `lut` (a print
+stock or toning) goes on last, over them. The Studio Grades in `recipes/recipes.yaml` are
+node trees in this order.
 
 ## What this is not
 
@@ -131,14 +135,22 @@ suite works on scene-referred log or raw data with far more range, under a colou
 output transform. The controls here behave like their namesakes, but a stop of exposure on a
 JPEG can't recover a clipped sky the way it can on a raw file.
 
-## Roadmap
+## Where each idea lives
 
-1. Qualifiers, curves, wheels and vectors as nodes (this module).
-2. Nodes in the recipe format, rendered by `fuji2lr-preview` and the studio.
-3. Windows and matte finesse.
-4. Depth and subject mattes from small neural networks.
-5. Texture: halation and glow.
-6. Presets built on all of it.
+| Idea | In a recipe | In the code |
+| --- | --- | --- |
+| Printer lights, exposure, flare | `printer_lights`, `exposure`, `flare` | `tools/correction.rs` |
+| Lift, gamma, gain, offset | `lift`, `gamma`, `gain`, `offset` | `tools/correction.rs` |
+| Contrast about a pivot, custom curve | `contrast`, `pivot`, `tone_curve` | `tools/correction.rs`, `tools/curve.rs` |
+| Qualifier and matte finesse | `select.hue`, `.saturation`, `.luminance`, `.clean`, `.feather` | `tools/key.rs`, `tools/mod.rs` |
+| Hue, lum and sat curves; vectors; density | `hue_vs_*`, `lum_vs_sat`, `sat_vs_*`, `hue_shift`, `hue_squeeze`, `density` | `tools/correction.rs` |
+| Windows, outside | `select.window`, `.outside`, `.invert` | `tools/matte.rs`, `tools/mod.rs` |
+| Subject mask, depth map | `select.subject`, `.background`, `.depth` | `tools/analyse.rs` |
+| Halation, glow, depth-of-field blur | `halation`, `glow`, `blur` | `tools/effects.rs` |
+| Print-film emulation last | `lut` | `grade.rs` |
+
+Not here yet: tracking (stills don't move), a show LUT under which nodes are judged while
+grading, texture tools that work by frequency, and any of it inside a Lightroom preset.
 
 ## Sources
 

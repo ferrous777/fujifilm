@@ -275,6 +275,27 @@ pub fn render_recipe(
     }
 }
 
+/// What node `index` of a recipe's grade selects on a photo, as a grey picture: white where
+/// the node works in full, black where it leaves the picture alone. The photo is rendered
+/// with the recipe first, as for [`render_recipe`], since nodes key from that picture.
+/// `None` when the recipe has no such node.
+pub fn render_selection(
+    image: &Image,
+    recipe: &crate::recipe::Recipe,
+    look_lut: Option<&Lut3d>,
+    scene: &crate::tools::Scene,
+    index: usize,
+) -> Option<Image> {
+    let settings = for_rendered_photo(crate::mapping::compute_develop_settings(recipe));
+    let look = Look::for_simulation(recipe.base_simulation);
+    let rendered = render(image, &settings, &look, look_lut);
+    let matte = recipe
+        .grade
+        .selection(index, &rendered, Some(image), scene)?;
+    let pixels = matte.values.iter().map(|&v| [v; 3]).collect();
+    Some(Image::new(matte.width, matte.height, pixels))
+}
+
 /// Converts OkLab to linear sRGB, lowering chroma (keeping hue and lightness) when the colour
 /// is outside sRGB, so vivid looks saturate rather than shift hue as channels clip.
 pub fn into_gamut(lab: [f32; 3]) -> [f32; 3] {
