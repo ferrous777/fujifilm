@@ -342,10 +342,8 @@ impl Stack {
                 *pixel = to_lab(image.pixels[y * w + x]);
             }
         });
-        let wants_photo = self
-            .nodes
-            .iter()
-            .any(|node| !node.is_neutral() && node.select.from_photo);
+        // A node that only marks a place for the next one may key from the photo too.
+        let wants_photo = self.nodes.iter().any(|node| node.select.from_photo);
         let photo: Option<Vec<[f32; 3]>> = photo
             .filter(|photo| wants_photo && (photo.width, photo.height) == (w, h))
             .map(|photo| photo.pixels.iter().map(|&p| to_lab(p)).collect());
@@ -410,7 +408,7 @@ impl Stack {
                 }
             };
 
-            let has_effects = !node.effects.is_none();
+            let has_effects = !node.effects.is_none() && !node.is_neutral();
             if select.feather > 0.0 || next_is_outside || has_effects || shown {
                 let mut matte = vec![0.0_f32; w * h];
                 matte::each_row(&mut matte, w, |y, row| {
@@ -963,6 +961,32 @@ mod tests {
         let out = darken_blue(true).run(&rendered, Some(&photo), &Scene::default());
         assert!((out.pixels[0][0] - 0.45).abs() < 2e-3, "what was red stays");
         assert!(out.pixels[1][0] < 0.33, "what was blue darkens");
+        // A node that changes nothing can still mark what was blue for the node after it.
+        let marked = Stack {
+            nodes: vec![
+                Node {
+                    select: darken_blue(true).nodes[0].select.clone(),
+                    ..Node::default()
+                },
+                Node {
+                    select: Selection {
+                        outside: true,
+                        ..Selection::default()
+                    },
+                    correction: Correction {
+                        exposure: -1.0,
+                        ..Correction::default()
+                    },
+                    ..Node::default()
+                },
+            ],
+        };
+        let out = marked.run(&rendered, Some(&photo), &Scene::default());
+        assert!(out.pixels[0][0] < 0.36, "what was red is outside the mark");
+        assert!(
+            (out.pixels[1][0] - 0.4).abs() < 2e-3,
+            "what was blue is kept"
+        );
         // Keyed from the grey picture itself, there is no blue to find.
         let out = darken_blue(false).run(&rendered, Some(&photo), &Scene::default());
         assert!((out.pixels[1][0] - 0.4).abs() < 2e-3);
