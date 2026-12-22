@@ -7,8 +7,9 @@
 //! A histogram at the bottom left shows red, green, blue and luminance. Dragging across it,
 //! or across the photo, moves one split: the original to its left, the recipe to its right.
 //!
-//! The recipe file's presets are listed on the right, two to a row, each with a small
-//! preview of the open photo. Previews can be switched off, leaving a list of names.
+//! The right side is what can be put on the photo with a click, two to a row, each with a
+//! small preview of the open photo: every film simulation, then the recipe file's presets.
+//! Previews can be switched off, leaving lists of names.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -66,10 +67,18 @@ struct Job {
     lut: Option<Arc<Lut3d>>,
 }
 
-/// A gallery preview for the worker: preset `index` of the set numbered `set`.
+/// What a gallery preview shows: a film simulation by itself, or a preset of the recipe
+/// file, each by its place in its list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Tile {
+    Simulation(usize),
+    Preset(usize),
+}
+
+/// A gallery preview for the worker: one tile of the set numbered `set`.
 struct ThumbJob {
     set: u64,
-    index: usize,
+    tile: Tile,
     photo: Arc<Image>,
     recipe: Recipe,
     lut: Option<Arc<Lut3d>>,
@@ -85,13 +94,15 @@ struct Studio {
     show_previews: bool,
     /// The gallery's preview of each recipe, once rendered; same order as `recipes`.
     thumbs: Vec<Option<egui::TextureHandle>>,
+    /// The gallery's preview of each film simulation; same order as `Simulation::ALL`.
+    simulation_thumbs: Vec<Option<egui::TextureHandle>>,
     /// The photo at preview size, which every gallery preview is rendered from.
     thumb_photo: Option<Arc<Image>>,
     /// Numbers the current set of previews. A new photo, recipe file or LUT starts a new
     /// set; the worker drops what is left of an older one, and its results are not shown.
     thumb_set: Arc<AtomicU64>,
     thumb_jobs: Sender<ThumbJob>,
-    thumb_results: Receiver<(u64, usize, Image)>,
+    thumb_results: Receiver<(u64, Tile, Image)>,
     recipe_file: Option<PathBuf>,
     photo: Option<Arc<Image>>,
     photo_path: Option<PathBuf>,
@@ -145,7 +156,7 @@ impl Studio {
                 let settings = for_rendered_photo(compute_develop_settings(&job.recipe));
                 let look = Look::for_simulation(job.recipe.base_simulation);
                 let image = render(&job.photo, &settings, &look, job.lut.as_deref());
-                if thumb_tx.send((job.set, job.index, image)).is_err() {
+                if thumb_tx.send((job.set, job.tile, image)).is_err() {
                     return;
                 }
                 thumb_ctx.request_repaint();
@@ -157,6 +168,7 @@ impl Studio {
             selected: None,
             show_previews: true,
             thumbs: Vec::new(),
+            simulation_thumbs: vec![None; Simulation::ALL.len()],
             thumb_photo: None,
             thumb_set,
             thumb_jobs,
@@ -220,37 +232,56 @@ impl Studio {
         self.request_thumbs();
     }
 
-    /// Starts a new set of gallery previews: one for each recipe, from the open photo.
-    /// With previews switched off, or no photo yet, nothing is rendered.
+    /// Starts a new set of gallery previews from the open photo: one for each film
+    /// simulation, then one for each recipe. With previews switched off, or no photo yet,
+    /// nothing is rendered.
     fn request_thumbs(&mut self) {
         let set = self.thumb_set.fetch_add(1, Ordering::Relaxed) + 1;
         self.thumbs = vec![None; self.recipes.len()];
+        self.simulation_thumbs = vec![None; Simulation::ALL.len()];
         let Some(photo) = &self.thumb_photo else {
             return;
         };
         if !self.show_previews {
             return;
         }
-        for (index, recipe) in self.recipes.iter().enumerate() {
+        // A simulation's preview is the simulation alone, with every other setting neutral,
+        // so the pictures show the films themselves and stay put while a recipe is adjusted.
+        let simulations = Simulation::ALL
+            .iter()
+            .enumerate()
+            .map(|(index, &simulation)| {
+                (
+                    Tile::Simulation(index),
+                    Recipe::new(simulation.name(), simulation),
+                )
+            });
+        let presets = self
+            .recipes
+            .iter()
+            .enumerate()
+            .map(|(index, recipe)| (Tile::Preset(index), recipe.clone()));
+        for (tile, recipe) in simulations.chain(presets) {
             let _ = self.thumb_jobs.send(ThumbJob {
                 set,
-                index,
+                tile,
                 photo: photo.clone(),
-                recipe: recipe.clone(),
+                recipe,
                 lut: self.lut.clone(),
             });
         }
     }
 
-    /// The presets of the recipe file, on the right. Picking one puts it on the photo.
+    /// What can be put on the photo with a click, on the right: every film simulation, then
+    /// the presets of the recipe file.
     fn gallery(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            ui.heading("Presets");
+            ui.heading("Looks");
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let mut previews = self.show_previews;
                 if ui
                     .checkbox(&mut previews, "Previews")
-                    .on_hover_text("Show each preset on the open photo, or only its name")
+                    .on_hover_text("Show each one on the open photo, or only its name")
                     .changed()
                 {
                     self.set_previews(previews);
@@ -258,25 +289,67 @@ impl Studio {
             });
         });
         ui.add_space(4.0);
-        if self.recipes.is_empty() {
-            ui.label(
-                egui::RichText::new("Drop a recipe file (.yaml) to list its presets here.").weak(),
-            );
-            return;
+        let mut picked = None;
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            egui::CollapsingHeader::new("Film simulations")
+                .default_open(true)
+                .show(ui, |ui| {
+                    let names: Vec<&str> = Simulation::ALL.iter().map(|s| s.name()).collect();
+                    let current = Simulation::ALL
+                        .iter()
+                        .position(|&s| s == self.recipe.base_simulation);
+                    if let Some(index) = preset_gallery(
+                        ui,
+                        "simulations",
+                        &names,
+                        &self.simulation_thumbs,
+                        current,
+                        self.show_previews,
+                    ) {
+                        picked = Some(Tile::Simulation(index));
+                    }
+                });
+            egui::CollapsingHeader::new("Presets")
+                .default_open(true)
+                .show(ui, |ui| {
+                    if self.recipes.is_empty() {
+                        ui.label(
+                            egui::RichText::new(
+                                "Drop a recipe file (.yaml) to list its presets here.",
+                            )
+                            .weak(),
+                        );
+                        return;
+                    }
+                    let names: Vec<&str> = self
+                        .recipes
+                        .iter()
+                        .map(|r| r.preset_name.as_str())
+                        .collect();
+                    if let Some(index) = preset_gallery(
+                        ui,
+                        "presets",
+                        &names,
+                        &self.thumbs,
+                        self.selected,
+                        self.show_previews,
+                    ) {
+                        picked = Some(Tile::Preset(index));
+                    }
+                });
+        });
+        match picked {
+            Some(Tile::Simulation(index)) => self.pick_simulation(index),
+            Some(Tile::Preset(index)) => self.pick(index),
+            None => {}
         }
-        let names: Vec<&str> = self
-            .recipes
-            .iter()
-            .map(|r| r.preset_name.as_str())
-            .collect();
-        let picked = egui::ScrollArea::vertical()
-            .show(ui, |ui| {
-                preset_gallery(ui, &names, &self.thumbs, self.selected, self.show_previews)
-            })
-            .inner;
-        if let Some(index) = picked {
-            self.pick(index);
-        }
+    }
+
+    /// Puts film simulation `index` of `Simulation::ALL` on the photo, keeping the recipe's
+    /// other settings: it changes the film, as the camera's own menu does.
+    fn pick_simulation(&mut self, index: usize) {
+        self.recipe.base_simulation = Simulation::ALL[index];
+        self.request_render();
     }
 
     /// Puts preset `index` of the recipe file on the photo.
@@ -295,13 +368,19 @@ impl Studio {
 
     /// Takes a finished preview from the worker. One from an older set (another photo,
     /// another recipe file, or previews since switched off) is dropped.
-    fn take_thumb(&mut self, ctx: &egui::Context, set: u64, index: usize, image: &Image) {
-        if is_current(set, self.thumb_set.load(Ordering::Relaxed)) && index < self.thumbs.len() {
-            self.thumbs[index] = Some(ctx.load_texture(
-                format!("preset-{index}"),
-                to_color_image(image),
-                Default::default(),
-            ));
+    fn take_thumb(&mut self, ctx: &egui::Context, set: u64, tile: Tile, image: &Image) {
+        if !is_current(set, self.thumb_set.load(Ordering::Relaxed)) {
+            return;
+        }
+        let (place, name) = match tile {
+            Tile::Simulation(index) => (
+                self.simulation_thumbs.get_mut(index),
+                format!("simulation-{index}"),
+            ),
+            Tile::Preset(index) => (self.thumbs.get_mut(index), format!("preset-{index}")),
+        };
+        if let Some(place) = place {
+            *place = Some(ctx.load_texture(name, to_color_image(image), Default::default()));
         }
     }
 
@@ -349,13 +428,6 @@ impl Studio {
         });
         ui.separator();
 
-        changed |= combo(
-            ui,
-            "Film simulation",
-            &mut r.base_simulation,
-            &Simulation::ALL,
-            |s| s.name().into(),
-        );
         changed |= combo(
             ui,
             "Sensor",
@@ -522,8 +594,8 @@ impl eframe::App for Studio {
                     Some(ctx.load_texture("rendered", to_color_image(&image), Default::default()));
             }
         }
-        while let Ok((set, index, image)) = self.thumb_results.try_recv() {
-            self.take_thumb(&ctx, set, index, &image);
+        while let Ok((set, tile, image)) = self.thumb_results.try_recv() {
+            self.take_thumb(&ctx, set, tile, &image);
         }
         // A let chain is fine here: the studio needs Rust 1.95 for egui anyway.
         if self.original.is_none()
@@ -731,6 +803,7 @@ fn histogram_view(
 /// place in the file (`selected`), so a renamed preset or two of one name mark only one.
 fn preset_gallery(
     ui: &mut egui::Ui,
+    id: &str,
     names: &[&str],
     thumbs: &[Option<egui::TextureHandle>],
     selected: Option<usize>,
@@ -754,7 +827,7 @@ fn preset_gallery(
         .max(40.0);
     // Every frame is 3:2, the shape of the camera's photos; a taller picture is fitted inside.
     let frame = egui::vec2(cell, cell * 2.0 / 3.0);
-    egui::Grid::new("presets")
+    egui::Grid::new(id)
         .num_columns(GALLERY_COLUMNS)
         .spacing([spacing, 10.0])
         .show(ui, |ui| {
@@ -899,13 +972,13 @@ mod tests {
         for previews in [true, false] {
             let mut picked = Some(0);
             egui::__run_test_ui(|ui| {
-                picked = preset_gallery(ui, &names, &thumbs, Some(2), previews);
+                picked = preset_gallery(ui, "t", &names, &thumbs, Some(2), previews);
             });
             assert_eq!(picked, None, "previews: {previews}");
         }
         // Fewer previews than names (a set still arriving) draws without a panic too.
         egui::__run_test_ui(|ui| {
-            preset_gallery(ui, &names, &[], None, true);
+            preset_gallery(ui, "t", &names, &[], None, true);
         });
     }
 
@@ -926,9 +999,9 @@ mod tests {
         let second = studio.thumb_set.load(Ordering::Relaxed);
         assert!(!is_current(first, second), "the earlier set is out of date");
 
-        // Both previews of the new set arrive, each for its own preset.
+        // A preview arrives for every film simulation and for both presets, each once.
         let mut seen = Vec::new();
-        for _ in 0..2 {
+        for _ in 0..Simulation::ALL.len() + 2 {
             let (set, index, image) = studio
                 .thumb_results
                 .recv_timeout(std::time::Duration::from_secs(20))
@@ -937,8 +1010,20 @@ mod tests {
             assert_eq!((image.width, image.height), (3, 2));
             seen.push(index);
         }
-        seen.sort_unstable();
-        assert_eq!(seen, [0, 1]);
+        for index in 0..Simulation::ALL.len() {
+            assert_eq!(
+                seen.iter()
+                    .filter(|&&t| t == Tile::Simulation(index))
+                    .count(),
+                1
+            );
+        }
+        for index in 0..2 {
+            assert_eq!(
+                seen.iter().filter(|&&t| t == Tile::Preset(index)).count(),
+                1
+            );
+        }
 
         // With previews switched off nothing is rendered.
         studio.show_previews = false;
@@ -964,19 +1049,24 @@ mod tests {
         studio.set_previews(false);
         assert!(!is_current(asked, studio.thumb_set.load(Ordering::Relaxed)));
         let late = Image::new(3, 2, vec![[0.5; 3]; 6]);
-        studio.take_thumb(&ctx, asked, 0, &late);
+        studio.take_thumb(&ctx, asked, Tile::Preset(0), &late);
+        studio.take_thumb(&ctx, asked, Tile::Simulation(0), &late);
         assert!(
             studio.thumbs[0].is_none(),
             "a late preview is not shown or kept"
         );
+        assert!(studio.simulation_thumbs[0].is_none());
 
         // Switched back on, the previews are asked for again and the new one is taken.
         studio.set_previews(true);
         let again = studio.thumb_set.load(Ordering::Relaxed);
-        studio.take_thumb(&ctx, again, 0, &late);
+        studio.take_thumb(&ctx, again, Tile::Preset(0), &late);
+        studio.take_thumb(&ctx, again, Tile::Simulation(3), &late);
         assert!(studio.thumbs[0].is_some());
+        assert!(studio.simulation_thumbs[3].is_some() && studio.simulation_thumbs[0].is_none());
         // One for a preset that is no longer there is ignored.
-        studio.take_thumb(&ctx, again, 5, &late);
+        studio.take_thumb(&ctx, again, Tile::Preset(5), &late);
+        studio.take_thumb(&ctx, again, Tile::Simulation(99), &late);
     }
 
     #[test]
@@ -1051,6 +1141,31 @@ mod tests {
         let mut moved = Some(0.5);
         egui::__run_test_ui(|ui| moved = histogram_view(ui, &before, &after, 0.3));
         assert_eq!(moved, None);
+    }
+
+    #[test]
+    fn picking_a_film_simulation_changes_the_film_and_keeps_the_rest() {
+        let mut studio = Studio::new(egui::Context::default());
+        studio.recipes = vec![Recipe::new("Warm", Simulation::Provia)];
+        studio.pick(0);
+        studio.recipe.color = 3;
+        studio.recipe.tone_curve.highlights = -1;
+
+        let velvia = Simulation::ALL
+            .iter()
+            .position(|&s| s == Simulation::Velvia)
+            .unwrap();
+        studio.pick_simulation(velvia);
+        assert_eq!(studio.recipe.base_simulation, Simulation::Velvia);
+        assert_eq!(
+            (studio.recipe.color, studio.recipe.tone_curve.highlights),
+            (3, -1)
+        );
+        assert_eq!(studio.recipe.preset_name, "Warm");
+        // The preset it started from stays the one marked in the presets section.
+        assert_eq!(studio.selected, Some(0));
+        // There is a place for every simulation's preview from the start.
+        assert_eq!(studio.simulation_thumbs.len(), Simulation::ALL.len());
     }
 
     #[test]

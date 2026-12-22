@@ -195,9 +195,10 @@ A histogram at the bottom left shows red, green, blue and luminance on a black g
 across it, or across the photo, to compare: left of the line is the original, right of it the
 recipe (and the LUT, if one is loaded).
 
-The presets of the recipe file are listed down the right side, two to a row, each with a small
-preview of the open photo; click one to put it on the photo. Untick **Previews** to see a plain
-list of names instead.
+The right side holds what you can put on the photo with a click, two to a row, each with a small
+preview of the open photo. **Film simulations** lists every one: clicking it changes the film
+and keeps your other settings. **Presets** lists the recipes of the file you opened: clicking
+one loads the whole recipe. Untick **Previews** to see plain lists of names instead.
 
 The command-line tools build with Rust 1.88; the studio window needs Rust 1.95 or later, as
 egui requires.
