@@ -253,6 +253,14 @@ in order on the rendered picture, each on what the one before it left, and the r
         select:
           luminance: { low: 0.0, high: 0.3, soft: 0.2 }
         lift: { hue: teal, amount: 0.03 }
+
+      # A pool of light: mark the middle, then darken everything outside it.
+      - name: "Middle"
+        select:
+          window: { shape: radial, size: [0.8, 0.9], soft: 0.6 }
+      - name: "Edges"
+        select: { outside: true }
+        exposure: -0.6
 ```
 
 **Selecting** (`select`). Every part given narrows the selection; with none, the node works
@@ -263,7 +271,18 @@ on the whole picture.
 | `hue` | A range of hues: a hue (`yellow`, 40° wide), `[from, to]` going up the wheel, or `{ center, width, soft }` |
 | `saturation` | `[low, high]` or `{ low, high, soft }`; 0 is grey, 1 the most vivid colours |
 | `luminance` | The same, by level: 0 is black, 1 is white, as on the histogram |
+| `from` | `photo` makes those three read the photo as it was, before the film simulation and the grade, so a key finds the same pixels whatever was done since (the blue sky of a black-and-white film, say). The default, `picture`, reads the picture as the node finds it |
+| `window` | A soft-edged shape: `{ shape: radial, center, size, angle, soft }` (an ellipse) or `{ shape: linear, from, to }` (a gradient, full at `from`, gone by `to`). Places are `[across, down]` shares of the picture, `[0.5, 0.5]` the middle |
+| `subject`, `background` | `true` selects what the photo is of, or everything else |
+| `depth` | Distance from the camera: `near`, `middle`, `far`, or a range from 0 (nearest) to 1 |
+| `outside` | `true` starts from everything the node before left out: mark a place with one node, treat the rest with the next |
 | `invert` | `true` works on everything the selection leaves out |
+| `clean` | `[black, white]`: strengths at or below the first become nothing, at or above the second full. Closes holes in a key |
+| `feather` | Softens the selection's edge, as a share of the picture's longer side (0.005 is a light touch). Colourists soften every key; a key on a JPEG's blocky colour needs it |
+
+`subject`, `background` and `depth` need to know the photo. `fuji2lr-preview` takes them as
+pictures: `--subject mask.png` (white on the subject) and `--depth depth.png` (white where
+things are near). A node whose picture is missing is left out, with a note.
 
 A hue is a name (`red`, `orange`, `yellow`, `green`, `aqua`, `blue`, `purple`, `magenta`,
 and `cyan`, `teal`, `skin`, `foliage`, `sky`) or an angle in degrees on the OkLCh wheel,

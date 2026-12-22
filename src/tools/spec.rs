@@ -17,8 +17,8 @@
 use serde::Deserialize;
 
 use super::{
-    Band, Correction, Curve, HUE_NAMES, HueRange, Key, Node, Selection, Squeeze, Stack, Wheel,
-    hue_named,
+    Band, Correction, Curve, HUE_NAMES, HueRange, Key, Node, Part, Selection, Squeeze, Stack,
+    Wheel, Window, hue_named,
 };
 
 /// The most nodes a recipe may have, and the most points one curve may have.
@@ -30,6 +30,9 @@ const HUE_WIDTH: f64 = 40.0;
 const HUE_SOFT: f64 = 15.0;
 /// How soft the ends of a saturation or luminance range are unless told.
 const BAND_SOFT: f64 = 0.1;
+/// How soft a radial window's edge is unless told, and the ends of a named depth range.
+const WINDOW_SOFT: f32 = 0.5;
+const DEPTH_SOFT: f32 = 0.15;
 
 /// A hue: a name or degrees.
 #[derive(Debug, Clone, Deserialize)]
@@ -63,6 +66,45 @@ pub enum RawBand {
     Span(RawBandSpan),
 }
 
+/// A window as written: `{ shape: radial, center, size, angle, soft }` or
+/// `{ shape: linear, from, to }`, with places as `[across, down]` shares of the picture.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(tag = "shape", rename_all = "lowercase", deny_unknown_fields)]
+pub enum RawWindow {
+    Radial {
+        center: Option<[f64; 2]>,
+        size: [f64; 2],
+        angle: Option<f64>,
+        soft: Option<f64>,
+    },
+    Linear {
+        from: [f64; 2],
+        to: [f64; 2],
+    },
+}
+
+/// A range of distance: `near`, `middle`, `far`, or a range from 0 (nearest) to 1.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(
+    untagged,
+    expecting = "near, middle or far, or a range written [low, high] or { low, high, soft }"
+)]
+pub enum RawDepth {
+    Name(String),
+    Band(RawBand),
+}
+
+/// What a key reads.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RawFrom {
+    /// The picture as the node finds it.
+    #[default]
+    Picture,
+    /// The photo as it was, before the film simulation and the grade.
+    Photo,
+}
+
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RawSelect {
@@ -70,7 +112,19 @@ pub struct RawSelect {
     saturation: Option<RawBand>,
     luminance: Option<RawBand>,
     #[serde(default)]
+    from: RawFrom,
+    window: Option<RawWindow>,
+    #[serde(default)]
+    subject: bool,
+    #[serde(default)]
+    background: bool,
+    depth: Option<RawDepth>,
+    #[serde(default)]
+    outside: bool,
+    #[serde(default)]
     invert: bool,
+    clean: Option<[f64; 2]>,
+    feather: Option<f64>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -260,6 +314,109 @@ impl Checker<'_> {
         band
     }
 
+    /// A place on (or just off) the picture, as `[across, down]`.
+    fn place(&mut self, field: &str, place: [f64; 2]) -> [f32; 2] {
+        place.map(|share| self.number(field, Some(share), -1.0, 2.0, 0.5))
+    }
+
+    fn window(&mut self, window: &RawWindow) -> Window {
+        match window {
+            RawWindow::Radial {
+                center,
+                size,
+                angle,
+                soft,
+            } => Window::Radial {
+                center: self.place("select.window.center", center.unwrap_or([0.5, 0.5])),
+                size: size
+                    .map(|side| self.number("select.window.size", Some(side), 0.01, 4.0, 1.0)),
+                angle: self.number("select.window.angle", *angle, -360.0, 360.0, 0.0),
+                soft: self.number("select.window.soft", *soft, 0.0, 1.0, WINDOW_SOFT),
+            },
+            RawWindow::Linear { from, to } => {
+                if from == to {
+                    self.fail("select.window", "from and to are the same place".into());
+                }
+                Window::Linear {
+                    from: self.place("select.window.from", *from),
+                    to: self.place("select.window.to", *to),
+                }
+            }
+        }
+    }
+
+    fn depth(&mut self, depth: &RawDepth) -> Band {
+        let named = |low, high| Band {
+            low,
+            high,
+            soft: DEPTH_SOFT,
+        };
+        match depth {
+            RawDepth::Band(band) => self.band("select.depth", band),
+            RawDepth::Name(name) => match name.trim().to_ascii_lowercase().as_str() {
+                "near" => named(0.0, 0.3),
+                "middle" => named(0.35, 0.65),
+                "far" => named(0.7, 1.0),
+                _ => {
+                    self.fail(
+                        "select.depth",
+                        format!("'{name}' is not near, middle or far"),
+                    );
+                    named(0.0, 1.0)
+                }
+            },
+        }
+    }
+
+    fn select(&mut self, select: &RawSelect) -> Selection {
+        let key = Key {
+            hue: select.hue.as_ref().map(|r| self.hue_range("select.hue", r)),
+            saturation: select
+                .saturation
+                .as_ref()
+                .map(|b| self.band("select.saturation", b)),
+            luminance: select
+                .luminance
+                .as_ref()
+                .map(|b| self.band("select.luminance", b)),
+        };
+        let part = match (select.subject, select.background) {
+            (true, true) => {
+                self.fail(
+                    "select",
+                    "subject and background together select nothing: use one".into(),
+                );
+                None
+            }
+            (true, false) => Some(Part::Subject),
+            (false, true) => Some(Part::Background),
+            (false, false) => None,
+        };
+        let clean = select.clean.map(|[black, white]| {
+            if black >= white {
+                self.fail(
+                    "select.clean",
+                    format!("the black end ({black}) must be below the white end ({white})"),
+                );
+            }
+            [
+                self.number("select.clean", Some(black), 0.0, 1.0, 0.0),
+                self.number("select.clean", Some(white), 0.0, 1.0, 1.0),
+            ]
+        });
+        Selection {
+            key,
+            from_photo: select.from == RawFrom::Photo,
+            window: select.window.as_ref().map(|w| self.window(w)),
+            part,
+            depth: select.depth.as_ref().map(|d| self.depth(d)),
+            outside: select.outside,
+            invert: select.invert,
+            clean,
+            feather: self.number("select.feather", select.feather, 0.0, 0.25, 0.0),
+        }
+    }
+
     fn wheel(&mut self, field: &str, wheel: &Option<RawWheel>) -> Wheel {
         let Some(wheel) = wheel else {
             return Wheel::default();
@@ -352,18 +509,7 @@ impl Checker<'_> {
     }
 
     fn node(&mut self, raw: &RawNode) -> Node {
-        let select = raw.select.clone().unwrap_or_default();
-        let key = Key {
-            hue: select.hue.as_ref().map(|r| self.hue_range("select.hue", r)),
-            saturation: select
-                .saturation
-                .as_ref()
-                .map(|b| self.band("select.saturation", b)),
-            luminance: select
-                .luminance
-                .as_ref()
-                .map(|b| self.band("select.luminance", b)),
-        };
+        let select = self.select(&raw.select.clone().unwrap_or_default());
         let lights = raw.printer_lights.unwrap_or([0.0; 3]);
         let squeeze = raw.hue_squeeze.as_ref().map(|squeeze| Squeeze {
             toward: self.hue("hue_squeeze.toward", &squeeze.toward),
@@ -412,10 +558,7 @@ impl Checker<'_> {
         };
         Node {
             name: raw.name.clone().unwrap_or_default(),
-            select: Selection {
-                key,
-                invert: select.invert,
-            },
+            select,
             correction,
             mix: self.number("mix", raw.mix, 0.0, 1.0, 1.0),
         }
@@ -545,6 +688,74 @@ mod tests {
         let reds = arc("- select: { hue: [magenta, orange] }\n");
         assert_eq!((reds.center, reds.width), (17.5, 75.0));
         assert!(parse("[]").unwrap().is_neutral());
+    }
+
+    #[test]
+    fn selections_by_place_read_as_written() {
+        let stack = parse(
+            r#"
+- select:
+    subject: true
+    feather: 0.01
+    clean: [0.1, 0.9]
+- select:
+    outside: true
+    depth: far
+    from: photo
+    hue: sky
+- select:
+    background: true
+    depth: { low: 0.2, high: 0.8, soft: 0.05 }
+    window: { shape: radial, size: [0.6, 0.8], soft: 0.3 }
+- select:
+    window: { shape: linear, from: [0.5, 0.0], to: [0.5, 0.6] }
+"#,
+        )
+        .unwrap();
+        let select = |i: usize| &stack.nodes[i].select;
+        assert_eq!(select(0).part, Some(Part::Subject));
+        assert_eq!(
+            (select(0).feather, select(0).clean),
+            (0.01, Some([0.1, 0.9]))
+        );
+        assert!(select(1).outside && select(1).from_photo);
+        assert_eq!(select(1).depth.unwrap().low, 0.7, "far");
+        assert_eq!(select(2).part, Some(Part::Background));
+        assert_eq!(select(2).depth.unwrap().soft, 0.05);
+        assert_eq!(
+            select(2).window,
+            Some(Window::Radial {
+                center: [0.5, 0.5],
+                size: [0.6, 0.8],
+                angle: 0.0,
+                soft: 0.3
+            })
+        );
+        assert_eq!(
+            select(3).window,
+            Some(Window::Linear {
+                from: [0.5, 0.0],
+                to: [0.5, 0.6]
+            })
+        );
+        assert!(stack.nodes.iter().all(|n| n.select.depends_on_place()));
+
+        let errors = parse(
+            "- select: { subject: true, background: true, depth: deep, clean: [0.9, 0.1], feather: 0.9, window: { shape: linear, from: [0.5, 0.5], to: [0.5, 0.5] } }\n",
+        )
+        .unwrap_err()
+        .join("\n");
+        for part in [
+            "subject and background together",
+            "'deep' is not near, middle or far",
+            "[grade.1.select.clean] the black end",
+            "[grade.1.select.feather] 0.9 is outside",
+            "from and to are the same place",
+        ] {
+            assert!(errors.contains(part), "missing '{part}' in:\n{errors}");
+        }
+        assert!(parse("- select: { window: { shape: star } }\n").is_err());
+        assert!(parse("- select: { from: film }\n").is_err());
     }
 
     #[test]

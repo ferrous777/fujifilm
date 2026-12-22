@@ -252,27 +252,22 @@ pub fn apply_lut(image: &Image, lut: &Lut3d) -> Image {
     Image::new(image.width, image.height, pixels)
 }
 
-/// Runs a stack of grading nodes over a finished picture.
-pub fn apply_stack(image: &Image, stack: &crate::tools::Stack) -> Image {
-    let ready = stack.prepare();
-    let pixels = image.pixels.iter().map(|&p| ready.apply(p)).collect();
-    Image::new(image.width, image.height, pixels)
-}
-
 /// Renders a rendered photo (a camera JPEG) with a recipe: its develop settings and its
 /// simulation's look, or `look_lut` in place of that look; then the recipe's grading nodes;
-/// and last the recipe's own colour grade when `grade` is given.
+/// and last the recipe's own colour grade when `grade` is given. `scene` is what is known
+/// about the photo (its subject, its depth) for nodes that select by it.
 pub fn render_recipe(
     image: &Image,
     recipe: &crate::recipe::Recipe,
     look_lut: Option<&Lut3d>,
     grade: Option<&Lut3d>,
+    scene: &crate::tools::Scene,
 ) -> Image {
     let settings = for_rendered_photo(crate::mapping::compute_develop_settings(recipe));
     let look = Look::for_simulation(recipe.base_simulation);
     let mut rendered = render(image, &settings, &look, look_lut);
     if !recipe.grade.is_neutral() {
-        rendered = apply_stack(&rendered, &recipe.grade);
+        rendered = recipe.grade.run(&rendered, Some(image), scene);
     }
     match grade {
         Some(grade) => apply_lut(&rendered, grade),

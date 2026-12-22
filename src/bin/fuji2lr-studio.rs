@@ -25,6 +25,7 @@ use fuji2lr::recipe::{
     DynamicRange, GrainSize, Recipe, Sensor, Simulation, Strength, WhiteBalanceMode,
 };
 use fuji2lr::render::{Image, render_recipe};
+use fuji2lr::tools::Scene;
 use fuji2lr::{PresetIds, load_recipes, write_new_xmp};
 
 /// The preview is rendered at most this many pixels on its long side.
@@ -149,6 +150,7 @@ impl Studio {
                     &job.recipe,
                     job.lut.as_deref(),
                     job.grade.as_deref(),
+                    &Scene::default(),
                 );
                 if result_tx.send((job.generation, image)).is_err() {
                     return;
@@ -172,6 +174,7 @@ impl Studio {
                     &job.recipe,
                     job.lut.as_deref(),
                     job.grade.as_deref(),
+                    &Scene::default(),
                 );
                 if thumb_tx.send((job.set, job.tile, image)).is_err() {
                     return;
@@ -1344,7 +1347,7 @@ mod tests {
                 }),
                 ..Key::default()
             },
-            invert: false,
+            ..Selection::default()
         };
         assert_eq!(node_label(2, &node), "3. Shadows (selection)");
     }
