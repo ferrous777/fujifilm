@@ -635,8 +635,7 @@ struct Histogram {
 impl Histogram {
     fn of(image: &Image) -> Self {
         let mut channels = [[0u32; 256]; 4];
-        for pixel in image.to_rgb8().chunks_exact(3) {
-            let (r, g, b) = (pixel[0], pixel[1], pixel[2]);
+        for &[r, g, b] in image.to_rgb8().as_chunks::<3>().0 {
             channels[0][r as usize] += 1;
             channels[1][g as usize] += 1;
             channels[2][b as usize] += 1;
