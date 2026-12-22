@@ -305,6 +305,9 @@ where red is 25, yellow 100, green 140, aqua 195 and blue 255.
 | `density` | Saturated colours get darker, as film dyes do |
 | `hue_vs_hue`, `hue_vs_sat`, `hue_vs_lum` | Curves over the hues, as `[hue, value]` points: degrees of shift, a saturation multiplier, a lightness change |
 | `lum_vs_sat`, `sat_vs_sat`, `sat_vs_lum` | Curves over level or saturation (0 to 1), as `[x, value]` points |
+| `glow` | `{ amount, size, threshold }`: bright areas spread a soft light round them, as a diffusion filter does |
+| `halation` | The same keys: film's red-orange halo round strong highlights |
+| `blur` | Soft focus over the selection, as a share of the picture's longer side. On a `background` or a far `depth` it is a shallower depth of field; only what is selected is mixed in, so the subject's colour doesn't bleed into it |
 | `mix` | How much of the node is kept, 0 to 1 |
 
 A curve passes smoothly through every point it is given and holds flat beyond them, so to
@@ -356,9 +359,11 @@ picture will do, so a mask painted by hand or a phone's portrait depth map works
 build. Models are kept in fuji2lr's folder among your application data (`fuji2lr-scene list`
 says where); set `FUJI2LR_MODELS` to keep them elsewhere.
 
-A photo with no clear subject (a street, a landscape) has an empty subject: `subject` nodes
-do nothing there and `background` nodes work on everything. Depth from one picture is a good
-guess, not a measurement; it is best used with soft ranges.
+A photo with no clear subject (a street, a landscape) has an empty subject mask, and nodes
+that select its `subject` or `background` are left out: a look that sets a subject off from
+its background has nothing to work with there, and shouldn't darken or blur the whole
+picture as "background". Depth from one picture is a good guess, not a measurement; it is
+best used with soft ranges.
 
 ## fuji2lr studio: adjust a recipe on your own photo
 

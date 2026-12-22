@@ -42,6 +42,11 @@ impl Plane {
         Plane::new(image.width, image.height, values)
     }
 
+    /// How much of the picture the plane covers: its mean value.
+    pub fn coverage(&self) -> f32 {
+        self.values.iter().sum::<f32>() / self.values.len() as f32
+    }
+
     /// The value at a place: `u` across from 0 (left) to 1, `v` down from 0 (top) to 1.
     pub fn at(&self, u: f32, v: f32) -> f32 {
         let x = (u * self.width as f32 - 0.5).clamp(0.0, (self.width - 1) as f32);
@@ -122,10 +127,25 @@ impl Plane {
 /// a node that needs it is left out.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Scene<'a> {
-    /// The subject: 1 on it, 0 on the background.
+    /// The subject: 1 on it, 0 on the background. A plane that is all but empty means the
+    /// photo has no subject to speak of (a street, a landscape).
     pub subject: Option<&'a Plane>,
     /// Distance from the camera: 0 for the nearest thing in the picture, 1 for the farthest.
     pub depth: Option<&'a Plane>,
+}
+
+/// The least of a picture a subject covers. Below it the photo is taken to have no subject,
+/// and nodes that select the subject or the background are left out: a look built on
+/// setting a subject off from its background has nothing to work with, and darkening or
+/// blurring a whole landscape as "background" is not what it meant.
+pub const LEAST_SUBJECT: f32 = 0.004;
+
+impl Scene<'_> {
+    /// Whether the photo has a subject: a subject plane that covers enough of it.
+    pub fn has_subject(&self) -> bool {
+        self.subject
+            .is_some_and(|plane| plane.coverage() >= LEAST_SUBJECT)
+    }
 }
 
 /// The planes of a photo, owned: what a [`Scene`] borrows from.

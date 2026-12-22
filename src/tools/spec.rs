@@ -17,8 +17,8 @@
 use serde::Deserialize;
 
 use super::{
-    Band, Correction, Curve, HUE_NAMES, HueRange, Key, Node, Part, Selection, Squeeze, Stack,
-    Wheel, Window, hue_named,
+    Band, Bloom, Correction, Curve, Effects, HUE_NAMES, HueRange, Key, Node, Part, Selection,
+    Squeeze, Stack, Wheel, Window, hue_named,
 };
 
 /// The most nodes a recipe may have, and the most points one curve may have.
@@ -33,6 +33,13 @@ const BAND_SOFT: f64 = 0.1;
 /// How soft a radial window's edge is unless told, and the ends of a named depth range.
 const WINDOW_SOFT: f32 = 0.5;
 const DEPTH_SOFT: f32 = 0.15;
+/// How far glow and halation spread (as shares of the longer side) and the level above
+/// which a pixel gives off light, unless told. Glow is wide and soft; halation hugs the
+/// brightest lights.
+const GLOW_SIZE: f32 = 0.03;
+const GLOW_THRESHOLD: f32 = 0.7;
+const HALATION_SIZE: f32 = 0.012;
+const HALATION_THRESHOLD: f32 = 0.88;
 
 /// A hue: a name or degrees.
 #[derive(Debug, Clone, Deserialize)]
@@ -144,6 +151,15 @@ pub struct RawSqueeze {
     amount: f64,
 }
 
+/// Glow or halation as written: `{ amount, size, threshold }`.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RawBloom {
+    amount: f64,
+    size: Option<f64>,
+    threshold: Option<f64>,
+}
+
 /// One node exactly as written.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -174,6 +190,9 @@ pub struct RawNode {
     lum_vs_sat: Option<Vec<[f64; 2]>>,
     sat_vs_sat: Option<Vec<[f64; 2]>>,
     sat_vs_lum: Option<Vec<[f64; 2]>>,
+    glow: Option<RawBloom>,
+    halation: Option<RawBloom>,
+    blur: Option<f64>,
 }
 
 /// Collects what is wrong with a recipe's nodes, each with where it is.
@@ -417,6 +436,34 @@ impl Checker<'_> {
         }
     }
 
+    /// Glow or halation, with its usual reach and threshold unless told.
+    fn bloom(
+        &mut self,
+        field: &str,
+        bloom: &Option<RawBloom>,
+        size: f32,
+        threshold: f32,
+    ) -> Option<Bloom> {
+        let bloom = bloom.as_ref()?;
+        Some(Bloom {
+            amount: self.number(
+                &format!("{field}.amount"),
+                Some(bloom.amount),
+                0.0,
+                2.0,
+                0.0,
+            ),
+            size: self.number(&format!("{field}.size"), bloom.size, 0.001, 0.2, size),
+            threshold: self.number(
+                &format!("{field}.threshold"),
+                bloom.threshold,
+                0.0,
+                1.0,
+                threshold,
+            ),
+        })
+    }
+
     fn wheel(&mut self, field: &str, wheel: &Option<RawWheel>) -> Wheel {
         let Some(wheel) = wheel else {
             return Wheel::default();
@@ -560,6 +607,11 @@ impl Checker<'_> {
             name: raw.name.clone().unwrap_or_default(),
             select,
             correction,
+            effects: Effects {
+                glow: self.bloom("glow", &raw.glow, GLOW_SIZE, GLOW_THRESHOLD),
+                halation: self.bloom("halation", &raw.halation, HALATION_SIZE, HALATION_THRESHOLD),
+                blur: self.number("blur", raw.blur, 0.0, 0.1, 0.0),
+            },
             mix: self.number("mix", raw.mix, 0.0, 1.0, 1.0),
         }
     }
@@ -756,6 +808,45 @@ mod tests {
         }
         assert!(parse("- select: { window: { shape: star } }\n").is_err());
         assert!(parse("- select: { from: film }\n").is_err());
+    }
+
+    #[test]
+    fn texture_reads_as_written_with_its_usual_reach() {
+        let stack = parse(
+            "- glow: { amount: 0.4 }\n  halation: { amount: 0.6, size: 0.02, threshold: 0.9 }\n- select: { depth: far }\n  blur: 0.01\n",
+        )
+        .unwrap();
+        let effects = stack.nodes[0].effects;
+        assert_eq!(
+            effects.glow,
+            Some(Bloom {
+                amount: 0.4,
+                size: 0.03,
+                threshold: 0.7
+            })
+        );
+        assert_eq!(
+            effects.halation,
+            Some(Bloom {
+                amount: 0.6,
+                size: 0.02,
+                threshold: 0.9
+            })
+        );
+        assert_eq!(stack.nodes[1].effects.blur, 0.01);
+        assert!(!stack.nodes[0].is_neutral() && stack.depends_on_place());
+        let errors = parse("- glow: { amount: 9 }\n  blur: 0.5\n")
+            .unwrap_err()
+            .join("\n");
+        assert!(
+            errors.contains("[grade.1.glow.amount] 9 is outside"),
+            "{errors}"
+        );
+        assert!(errors.contains("[grade.1.blur] 0.5 is outside"), "{errors}");
+        assert!(
+            parse("- glow: { size: 0.1 }\n").is_err(),
+            "an amount is needed"
+        );
     }
 
     #[test]

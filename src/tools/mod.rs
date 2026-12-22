@@ -10,6 +10,7 @@
 //! - [`correction`]: exposure and printer lights, the lift/gamma/gain/offset wheels,
 //!   contrast, hue and saturation vectors, and density.
 //! - [`curve`]: the curves those tools read ("hue vs hue", "lum vs sat" and the rest).
+//! - [`effects`]: texture that looks at a pixel's neighbours: glow, halation and blur.
 //! - [`matte`]: selections by place: windows, and planes such as a subject mask or a depth
 //!   map.
 //! - [`spec`]: nodes as a recipe file writes them, under its `grade` key.
@@ -23,6 +24,7 @@
 pub mod analyse;
 pub mod correction;
 pub mod curve;
+pub mod effects;
 pub mod key;
 pub mod matte;
 pub mod spec;
@@ -32,6 +34,7 @@ use crate::render::{Image, box_blur, into_gamut, linear_to_oklab, linear_to_srgb
 
 pub use correction::{Correction, Squeeze, Wheel};
 pub use curve::Curve;
+pub use effects::{Bloom, Effects};
 pub use key::{Band, HueRange, Key};
 pub use matte::{Mattes, Plane, Scene, Window};
 
@@ -170,7 +173,9 @@ pub struct Node {
     pub name: String,
     pub select: Selection,
     pub correction: Correction,
-    /// How much of the correction is kept, 0 to 1: the node's key output gain.
+    /// Glow, halation and blur, after the correction.
+    pub effects: Effects,
+    /// How much of the node is kept, 0 to 1: its key output gain.
     pub mix: f32,
 }
 
@@ -180,6 +185,7 @@ impl Default for Node {
             name: String::new(),
             select: Selection::default(),
             correction: Correction::default(),
+            effects: Effects::default(),
             mix: 1.0,
         }
     }
@@ -188,7 +194,13 @@ impl Default for Node {
 impl Node {
     /// Whether the node leaves every pixel as it is.
     pub fn is_neutral(&self) -> bool {
-        self.mix <= 0.0 || self.correction.is_neutral()
+        self.mix <= 0.0 || (self.correction.is_neutral() && self.effects.is_none())
+    }
+
+    /// Whether the node needs the picture as a whole: its selection works by place, or it
+    /// has an effect that looks at a pixel's neighbours.
+    pub fn depends_on_place(&self) -> bool {
+        self.select.depends_on_place() || !self.effects.is_none()
     }
 }
 
@@ -226,7 +238,7 @@ impl Stack {
     pub fn depends_on_place(&self) -> bool {
         self.nodes
             .iter()
-            .any(|node| !node.is_neutral() && node.select.depends_on_place())
+            .any(|node| !node.is_neutral() && node.depends_on_place())
     }
 
     /// Bakes the stack into a 3D LUT with `size` points per axis. A LUT maps a colour to a
@@ -263,8 +275,11 @@ impl Stack {
     /// outside of.
     fn changes_anything(&self, scene: &Scene) -> bool {
         let mut marked = false;
+        let has_subject = scene.has_subject();
         self.nodes.iter().any(|node| {
-            let runs = node.select.missing(scene).is_empty() && (!node.select.outside || marked);
+            let runs = node.select.missing(scene).is_empty()
+                && (node.select.part.is_none() || has_subject)
+                && (!node.select.outside || marked);
             marked = runs;
             runs && !node.is_neutral()
         })
@@ -275,7 +290,8 @@ impl Stack {
     /// `photo` is the photo as it was before the film simulation and the grade, for nodes
     /// that key from it; it must be the size of `image` to be used. `scene` holds what is
     /// known about the photo; a node that selects by a plane the scene lacks is left out
-    /// (see [`Stack::missing`]).
+    /// (see [`Stack::missing`]), and so are nodes that select the subject or the background
+    /// of a photo that has no subject, with any outside node that follows them.
     pub fn run(&self, image: &Image, photo: Option<&Image>, scene: &Scene) -> Image {
         if !self.changes_anything(scene) {
             return image.clone();
@@ -298,6 +314,7 @@ impl Stack {
             .filter(|photo| wants_photo && (photo.width, photo.height) == (w, h))
             .map(|photo| photo.pixels.iter().map(|&p| to_lab(p)).collect());
 
+        let has_subject = scene.has_subject();
         // The matte of the node before, kept when the next node works on its outside.
         let mut before: Option<Vec<f32>> = None;
         for (index, node) in self.nodes.iter().enumerate() {
@@ -309,6 +326,7 @@ impl Stack {
             let inside = before.take();
             if (node.is_neutral() && !next_is_outside)
                 || !select.missing(scene).is_empty()
+                || (select.part.is_some() && !has_subject)
                 || (select.outside && inside.is_none())
             {
                 continue;
@@ -353,7 +371,8 @@ impl Stack {
                 }
             };
 
-            if select.feather > 0.0 || next_is_outside {
+            let has_effects = !node.effects.is_none();
+            if select.feather > 0.0 || next_is_outside || has_effects {
                 let mut matte = vec![0.0_f32; w * h];
                 matte::each_row(&mut matte, w, |y, row| {
                     for (x, value) in row.iter_mut().enumerate() {
@@ -365,7 +384,26 @@ impl Stack {
                     // Twice over, so the edge eases in and out instead of ramping.
                     matte = box_blur(&box_blur(&matte, w, h, radius), w, h, radius);
                 }
-                if !node.is_neutral() {
+                if has_effects {
+                    // Effects look at neighbours, so the whole picture is corrected and
+                    // given its texture first, then mixed in through the matte.
+                    let mut graded = lab.clone();
+                    matte::each_row(&mut graded, w, |_, row| {
+                        for pixel in row {
+                            *pixel = correction.apply(*pixel);
+                        }
+                    });
+                    node.effects.apply(&mut graded, w, h, &matte);
+                    matte::each_row(&mut lab, w, |y, row| {
+                        for (x, pixel) in row.iter_mut().enumerate() {
+                            let i = y * w + x;
+                            let keep = matte[i] * mix;
+                            for c in 0..3 {
+                                pixel[c] += (graded[i][c] - pixel[c]) * keep;
+                            }
+                        }
+                    });
+                } else if !node.is_neutral() {
                     matte::each_row(&mut lab, w, |y, row| {
                         for (x, pixel) in row.iter_mut().enumerate() {
                             blend(pixel, matte[y * w + x]);
@@ -719,6 +757,21 @@ mod tests {
         let on_background = colour_left(&part(Part::Background).run(&image, None, &scene));
         assert!(on_background[0] > 0.98 && on_background[3] < 0.02);
 
+        // A photo with no subject to speak of: neither part is worked on, so a look that
+        // darkens the background doesn't darken a whole landscape.
+        let nothing = Plane::filled(4, 1, 0.0);
+        let empty = Scene {
+            subject: Some(&nothing),
+            depth: None,
+        };
+        assert!(!empty.has_subject() && scene.has_subject());
+        assert_eq!(part(Part::Background).run(&image, None, &empty), image);
+        assert_eq!(part(Part::Subject).run(&image, None, &empty), image);
+        assert!(
+            part(Part::Background).missing(&empty).is_empty(),
+            "known, and empty"
+        );
+
         // Without the plane the node is left out, and the stack says what it lacks.
         let stack = part(Part::Subject);
         assert_eq!(stack.missing(&Scene::default()), vec!["subject"]);
@@ -869,6 +922,54 @@ mod tests {
         let other = flat(4, 4, [0.2, 0.3, 0.8]);
         let out = darken_blue(true).run(&rendered, Some(&other), &Scene::default());
         assert!((out.pixels[1][0] - 0.4).abs() < 2e-3);
+    }
+
+    #[test]
+    fn a_node_with_an_effect_runs_it_inside_its_selection_only() {
+        // A white bar down the middle of a dark picture; the node selects the left half.
+        let (w, h) = (32, 8);
+        let image = Image::new(
+            w,
+            h,
+            (0..w * h)
+                .map(|i| {
+                    if (14..18).contains(&(i % w)) {
+                        [1.0; 3]
+                    } else {
+                        [0.04; 3]
+                    }
+                })
+                .collect(),
+        );
+        let glow = Node {
+            select: Selection {
+                window: Some(Window::Linear {
+                    from: [0.49, 0.5],
+                    to: [0.51, 0.5],
+                }),
+                ..Selection::default()
+            },
+            effects: Effects {
+                glow: Some(Bloom {
+                    amount: 1.0,
+                    size: 0.1,
+                    threshold: 0.7,
+                }),
+                ..Effects::default()
+            },
+            ..Node::default()
+        };
+        assert!(!glow.is_neutral() && glow.depends_on_place());
+        let stack = Stack { nodes: vec![glow] };
+        assert!(stack.to_lut(5).is_none(), "an effect can't be a LUT");
+        let out = stack.run(&image, None, &Scene::default());
+        let level = |x: usize| out.pixels[4 * w + x][0];
+        assert!(level(11) > 0.1, "glow on the selected side: {}", level(11));
+        assert!(
+            (level(20) - 0.04).abs() < 2e-3,
+            "none on the other: {}",
+            level(20)
+        );
     }
 
     #[test]
