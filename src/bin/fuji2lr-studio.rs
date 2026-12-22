@@ -25,7 +25,8 @@ use fuji2lr::recipe::{
     DynamicRange, GrainSize, Recipe, Sensor, Simulation, Strength, WhiteBalanceMode,
 };
 use fuji2lr::render::{Image, render_recipe};
-use fuji2lr::tools::Scene;
+use fuji2lr::tools::Mattes;
+use fuji2lr::tools::analyse::{Analyst, MODELS, models_dir};
 use fuji2lr::{PresetIds, load_recipes, write_new_xmp};
 
 /// The preview is rendered at most this many pixels on its long side.
@@ -70,6 +71,8 @@ struct Job {
     lut: Option<Arc<Lut3d>>,
     /// The recipe's own colour grade, already found.
     grade: Option<Arc<Lut3d>>,
+    /// What is known about the photo, for nodes that select by its subject or depth.
+    mattes: Option<Arc<Mattes>>,
 }
 
 /// What a gallery preview shows: a film simulation by itself, a colour grade by itself, or a
@@ -90,7 +93,12 @@ struct ThumbJob {
     lut: Option<Arc<Lut3d>>,
     /// The recipe's own colour grade, already found.
     grade: Option<Arc<Lut3d>>,
+    /// What is known about the photo, for nodes that select by its subject or depth.
+    mattes: Option<Arc<Mattes>>,
 }
+
+/// What the analyst answers about a photo: its number, and its planes or what went wrong.
+type Looked = (u64, Result<Mattes, String>);
 
 struct Studio {
     recipe: Recipe,
@@ -108,6 +116,18 @@ struct Studio {
     grade_thumbs: Vec<Option<egui::TextureHandle>>,
     /// The LUTs recipes have named so far.
     luts: Luts,
+    /// The open photo's subject and depth, once the analyst has found them.
+    mattes: Option<Arc<Mattes>>,
+    /// Numbers the open photo, so an answer about an earlier one is dropped.
+    photo_number: u64,
+    /// Photos for the analyst to look at, and what it found.
+    looks: Sender<(u64, Arc<Image>)>,
+    looked: Receiver<Looked>,
+    /// Where the models are kept, and whether they are being fetched now.
+    models: PathBuf,
+    fetching: bool,
+    fetched_tx: Sender<Result<(), String>>,
+    fetched: Receiver<Result<(), String>>,
     /// The photo at preview size, which every gallery preview is rendered from.
     thumb_photo: Option<Arc<Image>>,
     /// Numbers the current set of previews. A new photo, recipe file or LUT starts a new
@@ -136,7 +156,7 @@ struct Studio {
 
 impl Studio {
     fn new(ctx: egui::Context) -> Self {
-        let ctx_for_thumbs = ctx.clone();
+        let (ctx_for_thumbs, thumb_set_ctx) = (ctx.clone(), ctx.clone());
         let (jobs, job_rx) = channel::<Job>();
         let (result_tx, results) = channel();
         std::thread::spawn(move || {
@@ -145,12 +165,13 @@ impl Studio {
                 while let Ok(newer) = job_rx.try_recv() {
                     job = newer;
                 }
+                let mattes = job.mattes.as_deref().cloned().unwrap_or_default();
                 let image = render_recipe(
                     &job.photo,
                     &job.recipe,
                     job.lut.as_deref(),
                     job.grade.as_deref(),
-                    &Scene::default(),
+                    &mattes.scene(),
                 );
                 if result_tx.send((job.generation, image)).is_err() {
                     return;
@@ -169,12 +190,13 @@ impl Studio {
                 if !is_current(job.set, newest_set.load(Ordering::Relaxed)) {
                     continue;
                 }
+                let mattes = job.mattes.as_deref().cloned().unwrap_or_default();
                 let image = render_recipe(
                     &job.photo,
                     &job.recipe,
                     job.lut.as_deref(),
                     job.grade.as_deref(),
-                    &Scene::default(),
+                    &mattes.scene(),
                 );
                 if thumb_tx.send((job.set, job.tile, image)).is_err() {
                     return;
@@ -182,7 +204,37 @@ impl Studio {
                 thumb_ctx.request_repaint();
             }
         });
+        // The analyst looks at each photo once, apart from the renders, and keeps its
+        // models loaded between photos.
+        let models = models_dir();
+        let (looks, look_rx) = channel::<(u64, Arc<Image>)>();
+        let (looked_tx, looked) = channel::<Looked>();
+        let (analyst_dir, analyst_ctx) = (models.clone(), thumb_set_ctx);
+        std::thread::spawn(move || {
+            let mut analyst = Analyst::new(analyst_dir);
+            while let Ok(mut job) = look_rx.recv() {
+                while let Ok(newer) = look_rx.try_recv() {
+                    job = newer;
+                }
+                let (number, photo) = job;
+                let planes = analyst.can_find();
+                let found = analyst.look(&photo, &planes).map_err(|e| format!("{e:#}"));
+                if looked_tx.send((number, found)).is_err() {
+                    return;
+                }
+                analyst_ctx.request_repaint();
+            }
+        });
+        let (fetched_tx, fetched) = channel();
         Self {
+            mattes: None,
+            photo_number: 0,
+            looks,
+            looked,
+            models,
+            fetching: false,
+            fetched_tx,
+            fetched,
             recipe: Recipe::new("My Recipe", Simulation::ClassicChrome),
             recipes: Vec::new(),
             selected: None,
@@ -237,7 +289,9 @@ impl Studio {
             }),
             _ => Image::open(path).map(|photo| {
                 self.thumb_photo = Some(Arc::new(photo.downscaled(THUMB_SIDE)));
-                self.photo = Some(Arc::new(photo.downscaled(PREVIEW_SIDE)));
+                let preview = Arc::new(photo.downscaled(PREVIEW_SIDE));
+                self.look_at(preview.clone());
+                self.photo = Some(preview);
                 self.photo_path = Some(path.to_path_buf());
                 self.original = None;
                 self.rendered = None;
@@ -252,6 +306,71 @@ impl Studio {
         self.request_render();
         // A new photo, recipe file or LUT changes every preview.
         self.request_thumbs();
+    }
+
+    /// Asks the analyst for a new photo's subject and depth. Until it answers, nodes that
+    /// select by them are left out.
+    fn look_at(&mut self, photo: Arc<Image>) {
+        self.mattes = None;
+        self.photo_number += 1;
+        let _ = self.looks.send((self.photo_number, photo));
+    }
+
+    /// Takes what the analyst found, unless another photo has been opened since.
+    fn take_look(&mut self, number: u64, found: Result<Mattes, String>) {
+        if !is_current(number, self.photo_number) {
+            return;
+        }
+        match found {
+            Ok(mattes) if mattes == Mattes::default() => {}
+            Ok(mattes) => {
+                self.mattes = Some(Arc::new(mattes));
+                self.request_render();
+                self.request_thumbs();
+            }
+            Err(e) => self.status = format!("Couldn't find the subject and depth: {e}"),
+        }
+    }
+
+    /// The models nodes need that aren't in the models folder yet.
+    fn models_missing(&self) -> Vec<&'static str> {
+        MODELS
+            .iter()
+            .filter(|model| !model.is_present(&self.models))
+            .map(|model| model.plane)
+            .collect()
+    }
+
+    /// Downloads the models in the background; the open photo is looked at when they are in.
+    fn fetch_models(&mut self, ctx: &egui::Context) {
+        if self.fetching {
+            return;
+        }
+        self.fetching = true;
+        self.status = "Fetching the subject and depth models (about 71 MB)…".into();
+        let (dir, done, ctx) = (self.models.clone(), self.fetched_tx.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            let result = MODELS
+                .iter()
+                .try_for_each(|model| model.fetch(&dir).map(|_| ()))
+                .map_err(|e| format!("{e:#}"));
+            let _ = done.send(result);
+            ctx.request_repaint();
+        });
+    }
+
+    /// Takes the end of a fetch: with the models in, the open photo is looked at.
+    fn take_fetch(&mut self, result: Result<(), String>) {
+        self.fetching = false;
+        match result {
+            Ok(()) => {
+                self.status = "The models are in.".into();
+                if let Some(photo) = self.photo.clone() {
+                    self.look_at(photo);
+                }
+            }
+            Err(e) => self.status = format!("Couldn't fetch the models: {e}"),
+        }
     }
 
     /// The LUT of a recipe's colour grade, if it names one. One that can't be read is told in
@@ -314,6 +433,7 @@ impl Studio {
                 recipe,
                 lut: self.lut.clone(),
                 grade,
+                mattes: self.mattes.clone(),
             });
         }
     }
@@ -483,6 +603,7 @@ impl Studio {
             recipe,
             lut: self.lut.clone(),
             grade,
+            mattes: self.mattes.clone(),
         });
     }
 
@@ -516,6 +637,7 @@ impl Studio {
     fn controls(&mut self, ui: &mut egui::Ui) -> bool {
         let r = &mut self.recipe;
         let mut changed = false;
+        let mut fetch = false;
 
         ui.horizontal(|ui| {
             ui.label("Name");
@@ -613,6 +735,25 @@ impl Studio {
                 .small()
                 .weak(),
             );
+            // Nodes that select by the subject or depth wait for the analyst, and the
+            // analyst for its models.
+            let mattes = self.mattes.as_deref().cloned().unwrap_or_default();
+            let waiting = self.recipe.grade.missing(&mattes.scene());
+            if !waiting.is_empty() && self.photo.is_some() {
+                let missing = self.models_missing();
+                if waiting.iter().any(|plane| missing.contains(plane)) {
+                    ui.label(format!(
+                        "Nodes that select by {} are left out: the models that find them aren't here yet.",
+                        waiting.join(" and ")
+                    ));
+                    let button = egui::Button::new("Fetch the models (71 MB)");
+                    if ui.add_enabled(!self.fetching, button).clicked() {
+                        fetch = true;
+                    }
+                } else {
+                    ui.label(format!("Finding the {}…", waiting.join(" and ")));
+                }
+            }
             ui.separator();
         }
         if let Some(name) = self.recipe.lut.clone() {
@@ -641,6 +782,9 @@ impl Studio {
         }
         if ui.button("Export Lightroom preset").clicked() {
             self.export();
+        }
+        if fetch {
+            self.fetch_models(ui.ctx());
         }
         changed
     }
@@ -716,6 +860,12 @@ impl eframe::App for Studio {
         }
         while let Ok((set, tile, image)) = self.thumb_results.try_recv() {
             self.take_thumb(&ctx, set, tile, &image);
+        }
+        while let Ok((number, found)) = self.looked.try_recv() {
+            self.take_look(number, found);
+        }
+        while let Ok(result) = self.fetched.try_recv() {
+            self.take_fetch(result);
         }
         // A let chain is fine here: the studio needs Rust 1.95 for egui anyway.
         if self.original.is_none()
@@ -1330,6 +1480,36 @@ mod tests {
         recipe.lut = Some("nowhere.cube".into());
         assert!(studio.grade_of(&recipe).is_none());
         assert!(studio.status.contains("nowhere.cube"), "{}", studio.status);
+    }
+
+    #[test]
+    fn what_the_analyst_finds_is_kept_for_the_open_photo_only() {
+        use fuji2lr::tools::Plane;
+        let mut studio = Studio::new(egui::Context::default());
+        let found = || Mattes {
+            subject: Some(Plane::filled(2, 2, 1.0)),
+            depth: None,
+        };
+        studio.look_at(Arc::new(Image::new(2, 2, vec![[0.5; 3]; 4])));
+        let first = studio.photo_number;
+        studio.look_at(Arc::new(Image::new(2, 2, vec![[0.2; 3]; 4])));
+        // An answer about the photo opened before is dropped.
+        studio.take_look(first, Ok(found()));
+        assert!(studio.mattes.is_none());
+        // Nothing found (no models) leaves nothing, and is no error.
+        studio.take_look(studio.photo_number, Ok(Mattes::default()));
+        assert!(studio.mattes.is_none());
+        studio.take_look(studio.photo_number, Ok(found()));
+        assert_eq!(studio.mattes.as_deref(), Some(&found()));
+        // A new photo starts again from nothing.
+        studio.look_at(Arc::new(Image::new(2, 2, vec![[0.9; 3]; 4])));
+        assert!(studio.mattes.is_none());
+        studio.take_look(studio.photo_number, Err("no network".into()));
+        assert!(studio.status.contains("no network"), "{}", studio.status);
+
+        studio.fetching = true;
+        studio.take_fetch(Err("offline".into()));
+        assert!(!studio.fetching && studio.status.contains("offline"));
     }
 
     #[test]

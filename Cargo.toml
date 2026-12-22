@@ -18,14 +18,24 @@ serde_norway = "0.9"
 uuid = { version = "1", features = ["v4"] }
 zip = { version = "2", default-features = false, features = ["deflate"] }
 eframe = { version = "0.38", optional = true }
+tract-onnx = { version = "0.23", optional = true }
+sha2 = { version = "0.10", optional = true }
 
 [features]
 # The fuji2lr-studio window. Off by default, so the command-line tools stay small.
-studio = ["dep:eframe"]
+studio = ["dep:eframe", "scene"]
+# Finds a photo's subject and depth with small neural networks, for grading nodes that
+# select by them. Off by default: it brings an inference engine, and its models are fetched
+# apart (fuji2lr-scene fetch).
+scene = ["dep:tract-onnx", "dep:sha2"]
 
 [[bin]]
 name = "fuji2lr-studio"
 required-features = ["studio"]
+
+[[bin]]
+name = "fuji2lr-scene"
+required-features = ["scene"]
 
 [dev-dependencies]
 tempfile = "3"
