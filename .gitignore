@@ -10,3 +10,12 @@
 # OS
 .DS_Store
 Thumbs.db
+
+# Secrets
+.env
+.pkce_verifier
+.pkce_state
+
+# Claude Code: local settings and worktrees
+.claude/settings.local.json
+.claude/worktrees/
