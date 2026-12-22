@@ -58,9 +58,30 @@ fn print_table(title: &str, recipes: &[Recipe], first_number: usize) {
 }
 
 fn list(recipes: &[Recipe]) {
-    let split = recipes.len().min(5);
-    print_table("Community Recipes", &recipes[..split], 1);
-    print_table("Baseline Simulations", &recipes[split..], split + 1);
+    // Recipes with a colour grade get a table of their own, naming the grade.
+    let (graded, plain): (Vec<Recipe>, Vec<Recipe>) =
+        recipes.iter().cloned().partition(|r| r.lut.is_some());
+    let split = plain.len().min(5);
+    print_table("Community Recipes", &plain[..split], 1);
+    print_table("Baseline Simulations", &plain[split..], split + 1);
+    if graded.is_empty() {
+        return;
+    }
+    println!("\nGraded Looks ({})", graded.len());
+    println!(
+        "{:<4} {:<30} {:<25} Colour grade",
+        "#", "Preset Name", "Base Simulation"
+    );
+    println!("{}", "-".repeat(80));
+    for (i, r) in graded.iter().enumerate() {
+        println!(
+            "{:<4} {:<30} {:<25} {}",
+            plain.len() + 1 + i,
+            r.preset_name,
+            r.base_simulation.name(),
+            r.lut.as_deref().unwrap_or_default()
+        );
+    }
 }
 
 fn zip_presets(zip_path: &Path, files: &[PathBuf]) -> Result<()> {
@@ -112,6 +133,14 @@ fn run(args: Args) -> Result<()> {
         generated.len(),
         shown.display()
     );
+
+    let graded = recipes.iter().filter(|r| r.lut.is_some()).count();
+    if graded > 0 {
+        println!(
+            "  Note: {graded} preset(s) name a colour grade (lut). A Lightroom preset can't \
+             carry one, so those were written without it; see it in fuji2lr-preview or the studio."
+        );
+    }
 
     let zip_path = args.output.join("Fuji2LR_Presets.zip");
     zip_presets(&zip_path, &generated)?;

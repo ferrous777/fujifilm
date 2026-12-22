@@ -982,3 +982,261 @@ recipes:
       size: "Small"
     color_chrome_effect: "Off"
     color_chrome_fx_blue: "Off"
+
+  # ════════════════════════════════════════════════════════════════════════
+  #  GRADED LOOKS
+  #  A film simulation with a colour grade on top: the `lut` key names one of
+  #  fuji2lr's built-in grades (list them with `fuji2lr-luts --list`) or a
+  #  .cube file beside this one. The grade shows in fuji2lr-preview and the
+  #  studio; a Lightroom preset can't carry it.
+  # ════════════════════════════════════════════════════════════════════════
+
+  # Cinema Print — Eterna's flat negative printed on a warm print stock:
+  # dense blacks, a soft shoulder, warm highlights over cool shadows.
+  - preset_name: "Cinema Print"
+    group: "Fuji2LR — Graded"
+    base_simulation: "Eterna"
+    sensor_generation: "X-Trans IV"
+    dynamic_range: 200
+    white_balance:
+      mode: "Auto"
+      shift_red: 0
+      shift_blue: 0
+    tone_curve:
+      highlights: 0
+      shadows: 0
+    color: 0
+    sharpness: 0
+    noise_reduction: -2
+    clarity: 0
+    grain_effect:
+      roughness: "Weak"
+      size: "Small"
+    color_chrome_effect: "Weak"
+    color_chrome_fx_blue: "Off"
+    lut: "Print Film"
+
+  # Northern Print — Pro Neg. Std on a cooler print stock: gentle contrast,
+  # green-cyan shadows and clean whites. Overcast days and interiors.
+  - preset_name: "Northern Print"
+    group: "Fuji2LR — Graded"
+    base_simulation: "Pro Neg. Std"
+    sensor_generation: "X-Trans IV"
+    dynamic_range: 200
+    white_balance:
+      mode: "Auto"
+      shift_red: 0
+      shift_blue: 0
+    tone_curve:
+      highlights: 0
+      shadows: 0
+    color: 0
+    sharpness: 0
+    noise_reduction: -2
+    clarity: 0
+    grain_effect:
+      roughness: "Weak"
+      size: "Small"
+    color_chrome_effect: "Off"
+    color_chrome_fx_blue: "Off"
+    lut: "Print Film Cool"
+
+  # Blockbuster — the teal and orange split on Pro Neg. Hi. Cool hues gather
+  # on teal, warm ones on orange, and skin is kept out of it.
+  - preset_name: "Blockbuster"
+    group: "Fuji2LR — Graded"
+    base_simulation: "Pro Neg. Hi"
+    sensor_generation: "X-Trans IV"
+    dynamic_range: 200
+    white_balance:
+      mode: "Auto"
+      shift_red: 0
+      shift_blue: 0
+    tone_curve:
+      highlights: 0
+      shadows: 1
+    color: 0
+    sharpness: 0
+    noise_reduction: 0
+    clarity: 1
+    grain_effect:
+      roughness: "Off"
+      size: "Small"
+    color_chrome_effect: "Weak"
+    color_chrome_fx_blue: "Weak"
+    lut: "Teal and Orange"
+
+  # Silver Retention — bleach bypass on Classic Chrome: hard contrast, thin
+  # colour and dense blacks, with grain to match.
+  - preset_name: "Silver Retention"
+    group: "Fuji2LR — Graded"
+    base_simulation: "Classic Chrome"
+    sensor_generation: "X-Trans IV"
+    dynamic_range: 100
+    white_balance:
+      mode: "Auto"
+      shift_red: 0
+      shift_blue: 0
+    tone_curve:
+      highlights: 1
+      shadows: 1
+    color: 0
+    sharpness: 1
+    noise_reduction: -4
+    clarity: 2
+    grain_effect:
+      roughness: "Strong"
+      size: "Small"
+    color_chrome_effect: "Off"
+    color_chrome_fx_blue: "Off"
+    lut: "Bleach Bypass"
+
+  # Faded Summer — Classic Negative as an old print left in the sun: lifted
+  # blacks, soft whites, blue-green shadows under cream highlights.
+  - preset_name: "Faded Summer"
+    group: "Fuji2LR — Graded"
+    base_simulation: "Classic Negative"
+    sensor_generation: "X-Trans IV"
+    dynamic_range: 400
+    white_balance:
+      mode: "Auto"
+      shift_red: 2
+      shift_blue: -3
+    tone_curve:
+      highlights: -1
+      shadows: -1
+    color: 0
+    sharpness: 0
+    noise_reduction: -4
+    clarity: 0
+    grain_effect:
+      roughness: "Weak"
+      size: "Large"
+    color_chrome_effect: "Off"
+    color_chrome_fx_blue: "Off"
+    lut: "Faded Matte"
+
+  # Lomo Cross — Velvia cross-processed: yellow-green highlights, blue
+  # shadows and loud colour.
+  - preset_name: "Lomo Cross"
+    group: "Fuji2LR — Graded"
+    base_simulation: "Velvia"
+    sensor_generation: "X-Trans IV"
+    dynamic_range: 100
+    white_balance:
+      mode: "Auto"
+      shift_red: 0
+      shift_blue: 0
+    tone_curve:
+      highlights: 1
+      shadows: 2
+    color: 1
+    sharpness: 0
+    noise_reduction: -4
+    clarity: 0
+    grain_effect:
+      roughness: "Strong"
+      size: "Large"
+    color_chrome_effect: "Strong"
+    color_chrome_fx_blue: "Off"
+    lut: "Cross Process"
+
+  # Magic Hour — Astia under low sun: amber highlights, warm shadows,
+  # quieter blues. Kind to faces.
+  - preset_name: "Magic Hour"
+    group: "Fuji2LR — Graded"
+    base_simulation: "Astia"
+    sensor_generation: "X-Trans IV"
+    dynamic_range: 200
+    white_balance:
+      mode: "Daylight"
+      shift_red: 2
+      shift_blue: -3
+    tone_curve:
+      highlights: -1
+      shadows: 0
+    color: 1
+    sharpness: 0
+    noise_reduction: 0
+    clarity: 0
+    grain_effect:
+      roughness: "Weak"
+      size: "Small"
+    color_chrome_effect: "Off"
+    color_chrome_fx_blue: "Off"
+    lut: "Golden Hour"
+
+  # Blue Hour — Eterna graded day for night: a darker middle, thin colour
+  # and blue throughout, with the whites held back.
+  - preset_name: "Blue Hour"
+    group: "Fuji2LR — Graded"
+    base_simulation: "Eterna"
+    sensor_generation: "X-Trans IV"
+    dynamic_range: 100
+    white_balance:
+      mode: "Auto"
+      shift_red: -2
+      shift_blue: 3
+    tone_curve:
+      highlights: -1
+      shadows: 1
+    color: 0
+    sharpness: 0
+    noise_reduction: -2
+    clarity: 0
+    grain_effect:
+      roughness: "Weak"
+      size: "Large"
+    color_chrome_effect: "Off"
+    color_chrome_fx_blue: "Off"
+    lut: "Moonlight"
+
+  # Selenium Acros — Acros with a selenium tone: cool purple shadows and
+  # clean highlights, as on a toned silver print.
+  - preset_name: "Selenium Acros"
+    group: "Fuji2LR — Graded"
+    base_simulation: "Acros"
+    sensor_generation: "X-Trans IV"
+    dynamic_range: 100
+    white_balance:
+      mode: "Auto"
+      shift_red: 0
+      shift_blue: 0
+    tone_curve:
+      highlights: 1
+      shadows: 1
+    color: 0
+    sharpness: 1
+    noise_reduction: -4
+    clarity: 1
+    grain_effect:
+      roughness: "Weak"
+      size: "Small"
+    color_chrome_effect: "Off"
+    color_chrome_fx_blue: "Off"
+    lut: "Selenium"
+
+  # Warmtone Print — Monochrome with a yellow filter on warm-toned paper:
+  # brown shadows, cream highlights and a soft black.
+  - preset_name: "Warmtone Print"
+    group: "Fuji2LR — Graded"
+    base_simulation: "Monochrome+Ye"
+    sensor_generation: "X-Trans IV"
+    dynamic_range: 100
+    white_balance:
+      mode: "Auto"
+      shift_red: 0
+      shift_blue: 0
+    tone_curve:
+      highlights: 0
+      shadows: 1
+    color: 0
+    sharpness: 0
+    noise_reduction: -4
+    clarity: 0
+    grain_effect:
+      roughness: "Strong"
+      size: "Small"
+    color_chrome_effect: "Off"
+    color_chrome_fx_blue: "Off"
+    lut: "Sepia Split"

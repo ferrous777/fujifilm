@@ -1,7 +1,8 @@
 //! fuji2lr studio: drop a photo, adjust a recipe, and see it rendered as you go.
 //!
 //! Drag a JPEG, PNG or RAF onto the window to open it, a recipe file (.yaml) to pick from
-//! its recipes, or a .cube LUT to use in place of the built-in film look. Export writes the
+//! its recipes, or a .cube LUT to use in place of the built-in film look. A recipe can carry a
+//! colour grade of its own, picked from the grades on the right. Export writes the
 //! recipe on screen as a Lightroom preset beside the photo.
 //!
 //! A histogram at the bottom left shows red, green, blue and luminance. Dragging across it,
@@ -17,13 +18,14 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 
 use eframe::egui;
-use fuji2lr::looks::{Look, Lut3d};
+use fuji2lr::grade::{Grade, Luts};
+use fuji2lr::looks::Lut3d;
 use fuji2lr::recipe::WhiteBalance;
 use fuji2lr::recipe::{
     DynamicRange, GrainSize, Recipe, Sensor, Simulation, Strength, WhiteBalanceMode,
 };
-use fuji2lr::render::{Image, for_rendered_photo, render};
-use fuji2lr::{PresetIds, compute_develop_settings, load_recipes, write_new_xmp};
+use fuji2lr::render::{Image, render_recipe};
+use fuji2lr::{PresetIds, load_recipes, write_new_xmp};
 
 /// The preview is rendered at most this many pixels on its long side.
 const PREVIEW_SIDE: usize = 1600;
@@ -65,13 +67,16 @@ struct Job {
     photo: Arc<Image>,
     recipe: Recipe,
     lut: Option<Arc<Lut3d>>,
+    /// The recipe's own colour grade, already found.
+    grade: Option<Arc<Lut3d>>,
 }
 
-/// What a gallery preview shows: a film simulation by itself, or a preset of the recipe
-/// file, each by its place in its list.
+/// What a gallery preview shows: a film simulation by itself, a colour grade by itself, or a
+/// preset of the recipe file, each by its place in its list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Tile {
     Simulation(usize),
+    Grade(usize),
     Preset(usize),
 }
 
@@ -82,6 +87,8 @@ struct ThumbJob {
     photo: Arc<Image>,
     recipe: Recipe,
     lut: Option<Arc<Lut3d>>,
+    /// The recipe's own colour grade, already found.
+    grade: Option<Arc<Lut3d>>,
 }
 
 struct Studio {
@@ -96,6 +103,10 @@ struct Studio {
     thumbs: Vec<Option<egui::TextureHandle>>,
     /// The gallery's preview of each film simulation; same order as `Simulation::ALL`.
     simulation_thumbs: Vec<Option<egui::TextureHandle>>,
+    /// The gallery's preview of each built-in colour grade; same order as `Grade::ALL`.
+    grade_thumbs: Vec<Option<egui::TextureHandle>>,
+    /// The LUTs recipes have named so far.
+    luts: Luts,
     /// The photo at preview size, which every gallery preview is rendered from.
     thumb_photo: Option<Arc<Image>>,
     /// Numbers the current set of previews. A new photo, recipe file or LUT starts a new
@@ -133,9 +144,12 @@ impl Studio {
                 while let Ok(newer) = job_rx.try_recv() {
                     job = newer;
                 }
-                let settings = for_rendered_photo(compute_develop_settings(&job.recipe));
-                let look = Look::for_simulation(job.recipe.base_simulation);
-                let image = render(&job.photo, &settings, &look, job.lut.as_deref());
+                let image = render_recipe(
+                    &job.photo,
+                    &job.recipe,
+                    job.lut.as_deref(),
+                    job.grade.as_deref(),
+                );
                 if result_tx.send((job.generation, image)).is_err() {
                     return;
                 }
@@ -153,9 +167,12 @@ impl Studio {
                 if !is_current(job.set, newest_set.load(Ordering::Relaxed)) {
                     continue;
                 }
-                let settings = for_rendered_photo(compute_develop_settings(&job.recipe));
-                let look = Look::for_simulation(job.recipe.base_simulation);
-                let image = render(&job.photo, &settings, &look, job.lut.as_deref());
+                let image = render_recipe(
+                    &job.photo,
+                    &job.recipe,
+                    job.lut.as_deref(),
+                    job.grade.as_deref(),
+                );
                 if thumb_tx.send((job.set, job.tile, image)).is_err() {
                     return;
                 }
@@ -169,6 +186,8 @@ impl Studio {
             show_previews: true,
             thumbs: Vec::new(),
             simulation_thumbs: vec![None; Simulation::ALL.len()],
+            grade_thumbs: vec![None; Grade::ALL.len()],
+            luts: Luts::new(),
             thumb_photo: None,
             thumb_set,
             thumb_jobs,
@@ -232,14 +251,29 @@ impl Studio {
         self.request_thumbs();
     }
 
+    /// The LUT of a recipe's colour grade, if it names one. One that can't be read is told in
+    /// the status line and left off.
+    fn grade_of(&mut self, recipe: &Recipe) -> Option<Arc<Lut3d>> {
+        let name = recipe.lut.as_deref()?;
+        let dir = self.recipe_file.as_deref().and_then(Path::parent);
+        match self.luts.get(name, dir) {
+            Ok(lut) => Some(lut),
+            Err(e) => {
+                self.status = format!("Couldn't use the grade: {e:#}");
+                None
+            }
+        }
+    }
+
     /// Starts a new set of gallery previews from the open photo: one for each film
-    /// simulation, then one for each recipe. With previews switched off, or no photo yet,
+    /// simulation, one for each colour grade, then one for each recipe. With previews switched off, or no photo yet,
     /// nothing is rendered.
     fn request_thumbs(&mut self) {
         let set = self.thumb_set.fetch_add(1, Ordering::Relaxed) + 1;
         self.thumbs = vec![None; self.recipes.len()];
         self.simulation_thumbs = vec![None; Simulation::ALL.len()];
-        let Some(photo) = &self.thumb_photo else {
+        self.grade_thumbs = vec![None; Grade::ALL.len()];
+        let Some(photo) = self.thumb_photo.clone() else {
             return;
         };
         if !self.show_previews {
@@ -256,24 +290,33 @@ impl Studio {
                     Recipe::new(simulation.name(), simulation),
                 )
             });
+        // A grade's preview is the grade alone, on the standard film.
+        let grades = Grade::ALL.iter().enumerate().map(|(index, grade)| {
+            let mut recipe = Recipe::new(grade.name, Simulation::Provia);
+            recipe.lut = Some(grade.name.to_owned());
+            (Tile::Grade(index), recipe)
+        });
         let presets = self
             .recipes
             .iter()
             .enumerate()
             .map(|(index, recipe)| (Tile::Preset(index), recipe.clone()));
-        for (tile, recipe) in simulations.chain(presets) {
+        let tiles: Vec<(Tile, Recipe)> = simulations.chain(grades).chain(presets).collect();
+        for (tile, recipe) in tiles {
+            let grade = self.grade_of(&recipe);
             let _ = self.thumb_jobs.send(ThumbJob {
                 set,
                 tile,
                 photo: photo.clone(),
                 recipe,
                 lut: self.lut.clone(),
+                grade,
             });
         }
     }
 
-    /// What can be put on the photo with a click, on the right: every film simulation, then
-    /// the presets of the recipe file.
+    /// What can be put on the photo with a click, on the right: every film simulation, every
+    /// colour grade, then the presets of the recipe file.
     fn gallery(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.heading("Looks");
@@ -309,6 +352,32 @@ impl Studio {
                         picked = Some(Tile::Simulation(index));
                     }
                 });
+            egui::CollapsingHeader::new("Colour grades")
+                .default_open(true)
+                .show(ui, |ui| {
+                    let names: Vec<&str> = Grade::ALL.iter().map(|g| g.name).collect();
+                    let current = self
+                        .recipe
+                        .lut
+                        .as_deref()
+                        .and_then(Grade::named)
+                        .and_then(|on| Grade::ALL.iter().position(|g| g.name == on.name));
+                    if let Some(index) = preset_gallery(
+                        ui,
+                        "grades",
+                        &names,
+                        &self.grade_thumbs,
+                        current,
+                        self.show_previews,
+                    ) {
+                        picked = Some(Tile::Grade(index));
+                    }
+                    ui.label(
+                        egui::RichText::new("Click the grade in use again to take it off.")
+                            .small()
+                            .weak(),
+                    );
+                });
             egui::CollapsingHeader::new("Presets")
                 .default_open(true)
                 .show(ui, |ui| {
@@ -340,6 +409,7 @@ impl Studio {
         });
         match picked {
             Some(Tile::Simulation(index)) => self.pick_simulation(index),
+            Some(Tile::Grade(index)) => self.pick_grade(index),
             Some(Tile::Preset(index)) => self.pick(index),
             None => {}
         }
@@ -349,6 +419,18 @@ impl Studio {
     /// other settings: it changes the film, as the camera's own menu does.
     fn pick_simulation(&mut self, index: usize) {
         self.recipe.base_simulation = Simulation::ALL[index];
+        self.request_render();
+    }
+
+    /// Puts colour grade `index` of `Grade::ALL` on the recipe, keeping everything else; the
+    /// grade already in use is taken off instead.
+    fn pick_grade(&mut self, index: usize) {
+        let name = Grade::ALL[index].name;
+        let in_use = self.recipe.lut.as_deref().and_then(Grade::named);
+        self.recipe.lut = match in_use {
+            Some(grade) if grade.name == name => None,
+            _ => Some(name.to_owned()),
+        };
         self.request_render();
     }
 
@@ -377,6 +459,7 @@ impl Studio {
                 self.simulation_thumbs.get_mut(index),
                 format!("simulation-{index}"),
             ),
+            Tile::Grade(index) => (self.grade_thumbs.get_mut(index), format!("grade-{index}")),
             Tile::Preset(index) => (self.thumbs.get_mut(index), format!("preset-{index}")),
         };
         if let Some(place) = place {
@@ -385,13 +468,18 @@ impl Studio {
     }
 
     fn request_render(&mut self) {
-        let Some(photo) = &self.photo else { return };
+        let Some(photo) = self.photo.clone() else {
+            return;
+        };
+        let recipe = self.recipe.clone();
+        let grade = self.grade_of(&recipe);
         self.generation += 1;
         let _ = self.jobs.send(Job {
             generation: self.generation,
-            photo: photo.clone(),
-            recipe: self.recipe.clone(),
+            photo,
+            recipe,
             lut: self.lut.clone(),
+            grade,
         });
     }
 
@@ -412,6 +500,10 @@ impl Studio {
                 "Wrote {}, without the LUT: a Lightroom preset can't carry one, so it uses the {} profile.",
                 path.display(),
                 self.recipe.base_simulation
+            ),
+            Ok(path) if self.recipe.lut.is_some() => format!(
+                "Wrote {}, without the colour grade: a Lightroom preset can't carry one.",
+                path.display()
             ),
             Ok(path) => format!("Wrote {}", path.display()),
             Err(e) => format!("Couldn't write the preset: {e:#}"),
@@ -506,6 +598,17 @@ impl Studio {
         );
 
         ui.separator();
+        if let Some(name) = self.recipe.lut.clone() {
+            ui.horizontal(|ui| {
+                ui.label(format!("Grade: {name}")).on_hover_text(
+                    "The colour grade on this recipe. Lightroom presets can't carry it; Export leaves it out.",
+                );
+                if ui.button("Take off").clicked() {
+                    self.recipe.lut = None;
+                    changed = true;
+                }
+            });
+        }
         if let Some(name) = self.lut_name.clone() {
             ui.horizontal(|ui| {
                 ui.label(format!("LUT: {name} (preview only)")).on_hover_text(
@@ -999,9 +1102,10 @@ mod tests {
         let second = studio.thumb_set.load(Ordering::Relaxed);
         assert!(!is_current(first, second), "the earlier set is out of date");
 
-        // A preview arrives for every film simulation and for both presets, each once.
+        // A preview arrives for every film simulation, every colour grade and both presets,
+        // each once.
         let mut seen = Vec::new();
-        for _ in 0..Simulation::ALL.len() + 2 {
+        for _ in 0..Simulation::ALL.len() + Grade::ALL.len() + 2 {
             let (set, index, image) = studio
                 .thumb_results
                 .recv_timeout(std::time::Duration::from_secs(20))
@@ -1017,6 +1121,9 @@ mod tests {
                     .count(),
                 1
             );
+        }
+        for index in 0..Grade::ALL.len() {
+            assert_eq!(seen.iter().filter(|&&t| t == Tile::Grade(index)).count(), 1);
         }
         for index in 0..2 {
             assert_eq!(
@@ -1166,6 +1273,31 @@ mod tests {
         assert_eq!(studio.selected, Some(0));
         // There is a place for every simulation's preview from the start.
         assert_eq!(studio.simulation_thumbs.len(), Simulation::ALL.len());
+    }
+
+    #[test]
+    fn picking_a_grade_puts_it_on_the_recipe_and_picking_it_again_takes_it_off() {
+        let mut studio = Studio::new(egui::Context::default());
+        studio.recipe.color = 2;
+        studio.pick_grade(0);
+        assert_eq!(studio.recipe.lut.as_deref(), Some(Grade::ALL[0].name));
+        assert_eq!(studio.recipe.color, 2, "the other settings stay");
+        studio.pick_grade(1);
+        assert_eq!(studio.recipe.lut.as_deref(), Some(Grade::ALL[1].name));
+        studio.pick_grade(1);
+        assert_eq!(studio.recipe.lut, None);
+    }
+
+    #[test]
+    fn a_recipes_grade_is_found_and_a_missing_one_is_told() {
+        let mut studio = Studio::new(egui::Context::default());
+        let mut recipe = Recipe::new("Graded", Simulation::Eterna);
+        assert!(studio.grade_of(&recipe).is_none(), "no grade named");
+        recipe.lut = Some("Print Film".into());
+        assert!(studio.grade_of(&recipe).is_some());
+        recipe.lut = Some("nowhere.cube".into());
+        assert!(studio.grade_of(&recipe).is_none());
+        assert!(studio.status.contains("nowhere.cube"), "{}", studio.status);
     }
 
     #[test]

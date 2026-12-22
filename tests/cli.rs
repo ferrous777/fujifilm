@@ -26,7 +26,7 @@ fn converts_all_recipes_and_zips_them() {
         String::from_utf8_lossy(&status.stderr)
     );
     let stdout = String::from_utf8_lossy(&status.stdout);
-    assert!(stdout.contains("Generated 41 preset(s)"), "{stdout}");
+    assert!(stdout.contains("Generated 51 preset(s)"), "{stdout}");
 
     let xmp = std::fs::read_to_string(out.path().join("Kodachrome 64.xmp")).unwrap();
     assert!(xmp.contains(r#"crs:CameraProfile="Camera CLASSIC CHROME""#));
@@ -34,7 +34,7 @@ fn converts_all_recipes_and_zips_them() {
 
     let zip_file = std::fs::File::open(out.path().join("Fuji2LR_Presets.zip")).unwrap();
     let archive = zip::ZipArchive::new(zip_file).unwrap();
-    assert_eq!(archive.len(), 41);
+    assert_eq!(archive.len(), 51);
 }
 
 #[test]
@@ -98,6 +98,7 @@ fn list_mode() {
     let stdout = String::from_utf8_lossy(&status.stdout);
     assert!(stdout.contains("Community Recipes (5)"));
     assert!(stdout.contains("Baseline Simulations (36)"));
+    assert!(stdout.contains("Graded Looks (10)"));
     assert!(stdout.contains("Kodachrome 25"));
 }
 
@@ -207,4 +208,95 @@ fn preview_never_writes_over_the_photo_or_other_files() {
     assert_eq!(std::fs::read(&jpg).unwrap(), b"old");
     assert!(preview(&jpg, &["--force"]).status.success());
     assert!(image::open(&jpg).is_ok(), "replaced with a real JPEG");
+}
+
+#[test]
+fn luts_lists_the_grades_and_writes_cube_files_without_replacing_any() {
+    let luts = env!("CARGO_BIN_EXE_fuji2lr-luts");
+    let listed = Command::new(luts).arg("--list").output().unwrap();
+    let stdout = String::from_utf8_lossy(&listed.stdout);
+    assert!(stdout.contains("Teal and Orange"), "{stdout}");
+
+    let dir = tempfile::tempdir().unwrap();
+    let write = |extra: &[&str]| {
+        Command::new(luts)
+            .arg("-o")
+            .arg(dir.path())
+            .args(["--name", "Bleach Bypass", "--size", "5"])
+            .args(extra)
+            .output()
+            .unwrap()
+    };
+    assert!(write(&[]).status.success());
+    let cube = std::fs::read_to_string(dir.path().join("Bleach Bypass.cube")).unwrap();
+    let lut = fuji2lr::looks::Lut3d::parse(&cube).unwrap();
+    assert_eq!((lut.size, lut.table.len()), (5, 125));
+
+    let again = write(&[]);
+    assert!(!again.status.success(), "a file in the way is not replaced");
+    assert!(write(&["--force"]).status.success());
+}
+
+#[test]
+fn a_graded_recipe_is_previewed_with_its_grade_and_exported_with_a_note() {
+    let dir = tempfile::tempdir().unwrap();
+    let recipes = dir.path().join("r.yaml");
+    let recipe =
+        |lut: &str| format!("recipes:\n  - preset_name: A\n    base_simulation: Provia\n{lut}");
+    let photo = dir.path().join("grey.png");
+    image::RgbImage::from_pixel(4, 4, image::Rgb([128, 128, 128]))
+        .save(&photo)
+        .unwrap();
+    let preview = |name: &str| {
+        let out = dir.path().join(name);
+        let run = Command::new(env!("CARGO_BIN_EXE_fuji2lr-preview"))
+            .arg(&photo)
+            .arg("--recipes")
+            .arg(&recipes)
+            .arg("-o")
+            .arg(&out)
+            .output()
+            .unwrap();
+        assert!(
+            run.status.success(),
+            "{}",
+            String::from_utf8_lossy(&run.stderr)
+        );
+        *image::open(&out).unwrap().to_rgb8().get_pixel(1, 1)
+    };
+
+    std::fs::write(&recipes, recipe("")).unwrap();
+    let plain = preview("plain.png");
+    std::fs::write(&recipes, recipe("    lut: \"Sepia Split\"\n")).unwrap();
+    let graded = preview("graded.png");
+    assert!(
+        plain[0].abs_diff(plain[2]) <= 1,
+        "grey stays grey: {plain:?}"
+    );
+    assert!(graded[0] > graded[2] + 5, "the grade warms it: {graded:?}");
+
+    let out = dir.path().join("out");
+    let run = Command::new(env!("CARGO_BIN_EXE_fuji2lr"))
+        .arg(&recipes)
+        .arg("-o")
+        .arg(&out)
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&run.stdout);
+    assert!(
+        run.status.success() && stdout.contains("colour grade"),
+        "{stdout}"
+    );
+
+    // A grade that is neither built in nor a file beside the recipes is refused by name.
+    std::fs::write(&recipes, recipe("    lut: \"Nope\"\n")).unwrap();
+    let run = Command::new(env!("CARGO_BIN_EXE_fuji2lr"))
+        .arg(&recipes)
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(
+        !run.status.success() && stderr.contains("'Nope'"),
+        "{stderr}"
+    );
 }

@@ -232,6 +232,7 @@ struct RawRecipe {
     #[serde(default)]
     color_chrome_fx_blue: Strength,
     group: Option<String>,
+    lut: Option<String>,
 }
 
 /// A validated recipe, ready for mapping.
@@ -252,6 +253,9 @@ pub struct Recipe {
     pub color_chrome_fx_blue: Strength,
     /// Lightroom preset group; overrides the `--group` flag when set.
     pub group: Option<String>,
+    /// A colour grade for the finished picture: a built-in grade's name (see
+    /// [`crate::grade::Grade`]) or a `.cube` file beside the recipe file.
+    pub lut: Option<String>,
 }
 
 impl Recipe {
@@ -272,6 +276,7 @@ impl Recipe {
             color_chrome_effect: Strength::Off,
             color_chrome_fx_blue: Strength::Off,
             group: None,
+            lut: None,
         }
     }
 }
@@ -363,6 +368,7 @@ impl TryFrom<RawRecipe> for Recipe {
             color_chrome_effect: raw.color_chrome_effect,
             color_chrome_fx_blue: raw.color_chrome_fx_blue,
             group: raw.group,
+            lut: raw.lut,
         })
     }
 }
@@ -417,7 +423,15 @@ pub fn load_recipes(path: &Path) -> Result<Vec<Recipe>> {
     }
     let text = std::fs::read_to_string(path)
         .with_context(|| format!("Could not read {}", path.display()))?;
-    parse_recipes(&text, &path.display().to_string())
+    let recipes = parse_recipes(&text, &path.display().to_string())?;
+    // A grade that can't be found is a mistake in the file, so it is told now, not later.
+    for recipe in &recipes {
+        if let Some(lut) = &recipe.lut {
+            crate::grade::Luts::check(lut, path.parent())
+                .with_context(|| format!("Recipe '{}': [lut]", recipe.preset_name))?;
+        }
+    }
+    Ok(recipes)
 }
 
 /// Loads a YAML file holding a single recipe (no top-level `recipes` key).

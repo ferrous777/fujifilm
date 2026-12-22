@@ -3,6 +3,7 @@
 
 pub mod compare;
 pub mod filmmode;
+pub mod grade;
 pub mod looks;
 pub mod mapping;
 pub mod profiles;

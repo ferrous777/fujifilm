@@ -13,7 +13,7 @@ fn err(yaml: &str) -> String {
 fn bundled_recipes_load() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let recipes = load_recipes(&root.join("recipes/recipes.yaml")).unwrap();
-    assert_eq!(recipes.len(), 41);
+    assert_eq!(recipes.len(), 51);
     assert_eq!(recipes[0].preset_name, "Kodachrome 25");
     assert_eq!(recipes[0].dynamic_range, DynamicRange::Dr200);
 }
