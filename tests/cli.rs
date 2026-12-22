@@ -359,3 +359,39 @@ fn a_graded_recipe_is_previewed_with_its_grade_and_exported_with_a_note() {
         "{stderr}"
     );
 }
+
+#[cfg(feature = "scene")]
+#[test]
+fn scene_lists_its_models_and_says_when_they_are_not_fetched() {
+    let dir = tempfile::tempdir().unwrap();
+    let scene = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_fuji2lr-scene"))
+            .arg("--models")
+            .arg(dir.path())
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let listed = scene(&["list"]);
+    let stdout = String::from_utf8_lossy(&listed.stdout);
+    assert!(listed.status.success(), "{stdout}");
+    assert!(
+        stdout.contains("subject") && stdout.contains("depth"),
+        "{stdout}"
+    );
+    assert_eq!(stdout.matches("not fetched").count(), 2, "{stdout}");
+
+    // Without the models a photo can't be looked at, and nothing is written.
+    let photo = dir.path().join("grey.png");
+    image::RgbImage::from_pixel(8, 8, image::Rgb([128, 128, 128]))
+        .save(&photo)
+        .unwrap();
+    let out = dir.path().join("planes");
+    let looked = scene(&["look", photo.to_str().unwrap(), "-o", out.to_str().unwrap()]);
+    let stderr = String::from_utf8_lossy(&looked.stderr);
+    assert!(
+        !looked.status.success() && stderr.contains("fuji2lr-scene fetch"),
+        "{stderr}"
+    );
+    assert!(!out.join("grey-subject.png").exists());
+}

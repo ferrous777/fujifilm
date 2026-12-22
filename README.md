@@ -280,9 +280,9 @@ on the whole picture.
 | `clean` | `[black, white]`: strengths at or below the first become nothing, at or above the second full. Closes holes in a key |
 | `feather` | Softens the selection's edge, as a share of the picture's longer side (0.005 is a light touch). Colourists soften every key; a key on a JPEG's blocky colour needs it |
 
-`subject`, `background` and `depth` need to know the photo. `fuji2lr-preview` takes them as
-pictures: `--subject mask.png` (white on the subject) and `--depth depth.png` (white where
-things are near). A node whose picture is missing is left out, with a note.
+`subject`, `background` and `depth` need to know the photo; see [Subject and
+depth](#subject-and-depth). A node that selects by something not known for a photo is left
+out, with a note.
 
 A hue is a name (`red`, `orange`, `yellow`, `green`, `aqua`, `blue`, `purple`, `magenta`,
 and `cyan`, `teal`, `skin`, `foliage`, `sky`) or an angle in degrees on the OkLCh wheel,
@@ -317,6 +317,49 @@ wheels from the telecine, keys and curves from DaVinci Resolve, Baselight and Lu
 control does, and where colourists say to use it. Like a colour grade, nodes show in
 `fuji2lr-preview` and the studio, and a Lightroom preset is written without them.
 
+## Subject and depth
+
+Grading systems find a subject or a depth map for the colourist (Resolve's Magic Mask and
+Depth Map). fuji2lr does the same with two small neural networks, so a node can say
+`subject: true`, `background: true` or `depth: far`:
+
+| What | Network | Size | Licence |
+| --- | --- | --- | --- |
+| The subject | U²-Net (`u2netp`), salient-object detection | 4.6 MB | Apache-2.0 |
+| Depth | MiDaS v2.1 small, depth from a single picture | 67 MB | MIT |
+
+They run on your machine, in plain Rust ([tract](https://github.com/sonos/tract)), behind
+the `scene` feature. The models aren't part of fuji2lr: fetch them once, from their makers'
+release pages, and each is checked against a known SHA-256 before it is used.
+
+```bash
+cargo install --git https://github.com/ferrous777/fujifilm --features scene
+fuji2lr-scene fetch              # downloads both, about 71 MB (uses curl)
+fuji2lr-scene list               # what is here, and where
+```
+
+With the models in, `fuji2lr-preview` and the studio look at each photo themselves (a second
+or two per photo). The networks see a small copy of the photo, so their answer is coarse; it
+is then fitted to the photo's own edges, and the subject's edge is drawn a little inside it
+so that no bright outline is left when a background is darkened.
+
+To see what they find, or to use your own masks:
+
+```bash
+fuji2lr-scene look photo.jpg -o planes/     # photo-subject.png and photo-depth.png
+fuji2lr-preview photo.jpg --recipes recipes/recipes.yaml --name "…" -o out.jpg \
+    --subject planes/photo-subject.png --depth planes/photo-depth.png
+```
+
+A subject mask is white on the subject; a depth map is white where things are near. Any
+picture will do, so a mask painted by hand or a phone's portrait depth map works too, in any
+build. Models are kept in fuji2lr's folder among your application data (`fuji2lr-scene list`
+says where); set `FUJI2LR_MODELS` to keep them elsewhere.
+
+A photo with no clear subject (a street, a landscape) has an empty subject: `subject` nodes
+do nothing there and `background` nodes work on everything. Depth from one picture is a good
+guess, not a measurement; it is best used with soft ranges.
+
 ## fuji2lr studio: adjust a recipe on your own photo
 
 A window for building recipes by eye. Drop a photo on it, pick or tweak a recipe, and see the
@@ -331,6 +374,10 @@ cargo install --git https://github.com/ferrous777/fujifilm --features studio --b
 fuji2lr-studio recipes/recipes.yaml ~/Pictures/DSCF0001.JPG   # files to open are optional
 ```
 
+The studio is built with the `scene` feature, so it finds each photo's subject and depth for
+grading nodes that select by them. If the models aren't there yet, the controls say so under
+the recipe's nodes and offer to fetch them.
+
 The preview uses the same renderer and looks as `fuji2lr-preview`, so the same caveats apply.
 A histogram at the bottom left shows red, green, blue and luminance on a black ground. Drag
 across it, or across the photo, to compare: left of the line is the original, right of it the
@@ -342,8 +389,8 @@ and keeps your other settings. **Colour grades** lists the ten built-in grades: 
 puts it on the recipe, and clicking it again takes it off. **Presets** lists the recipes of
 the file you opened: clicking one loads the whole recipe. Untick **Previews** to see plain lists of names instead.
 
-The command-line tools build with Rust 1.88; the studio window needs Rust 1.95 or later, as
-egui requires.
+The command-line tools build with Rust 1.88; the `scene` feature needs Rust 1.91, as tract
+requires, and the studio window Rust 1.95 or later, as egui requires.
 
 ## Building a test set from camera files
 
@@ -419,6 +466,7 @@ fujifilm/
 │   ├── main.rs            # Command-line interface
 │   ├── bin/fuji2lr-compare.rs  # Compare an edited photo with a reference film photo
 │   ├── bin/fuji2lr-luts.rs     # List the colour grades or write them as .cube LUTs
+│   ├── bin/fuji2lr-scene.rs    # Fetch the models; write a photo's subject mask and depth map
 │   ├── grade.rs           # Colour grades and the LUTs baked from them
 │   ├── tools/             # Grading nodes: qualifier, wheels, curves, and their recipe form
 │   ├── compare.rs         # Image comparison metrics

@@ -13,10 +13,14 @@
 //! - [`matte`]: selections by place: windows, and planes such as a subject mask or a depth
 //!   map.
 //! - [`spec`]: nodes as a recipe file writes them, under its `grade` key.
+//! - `analyse` (with the `scene` feature): finds a photo's subject and depth with two small
+//!   neural networks.
 //!
 //! Work happens in OkLab, as in the rest of the renderer, so a hue is an OkLCh hue angle
 //! (see [`hue_named`] for where the familiar colours sit).
 
+#[cfg(feature = "scene")]
+pub mod analyse;
 pub mod correction;
 pub mod curve;
 pub mod key;

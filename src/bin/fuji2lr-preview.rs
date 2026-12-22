@@ -80,7 +80,7 @@ fn run(args: &Args) -> Result<()> {
         .as_deref()
         .map(|name| Luts::new().get(name, args.recipes.parent()))
         .transpose()?;
-    let mattes = Mattes {
+    let given = Mattes {
         subject: args.subject.as_deref().map(open_plane).transpose()?,
         // A depth map is drawn white for near; a depth plane counts up with distance.
         depth: args
@@ -89,26 +89,30 @@ fn run(args: &Args) -> Result<()> {
             .map(open_plane)
             .transpose()?
             .map(|near| {
-                Plane::new(
-                    near.width,
-                    near.height,
-                    near.values.iter().map(|v| 1.0 - v).collect(),
-                )
+                let far = near.values.iter().map(|v| 1.0 - v).collect();
+                Plane::new(near.width, near.height, far)
             }),
     };
+    let wanted = recipe.grade.missing(&given.scene());
+    let mattes = find_planes(&photo, given, &wanted)?;
     let scene = mattes.scene();
     let missing = recipe.grade.missing(&scene);
     if !missing.is_empty() {
+        let pictures: Vec<String> = missing
+            .iter()
+            .map(|plane| format!("--{plane} <image>"))
+            .collect();
+        let models = if cfg!(feature = "scene") {
+            "run `fuji2lr-scene fetch` once to get the models that find them, or "
+        } else {
+            "build fuji2lr with `--features scene` to have them found, or "
+        };
         eprintln!(
-            "Note: \"{}\" has nodes that select by {}, which this photo has no picture of. \
-             Those nodes were left out; give {}.",
+            "Note: \"{}\" has nodes that select by {}, which isn't known for this photo. \
+             Those nodes were left out: {models}give {}.",
             recipe.preset_name,
             missing.join(" and "),
-            missing
-                .iter()
-                .map(|plane| format!("--{plane} <image>"))
-                .collect::<Vec<_>>()
-                .join(" and ")
+            pictures.join(" and ")
         );
     }
     let out = render_recipe(&photo, recipe, lut.as_ref(), grade.as_deref(), &scene);
@@ -124,6 +128,31 @@ fn run(args: &Args) -> Result<()> {
         recipe.preset_name
     );
     Ok(())
+}
+
+/// Works out the planes in `wanted` from the photo itself, when the models that find them
+/// have been fetched, and adds them to those given as pictures.
+#[cfg(feature = "scene")]
+fn find_planes(photo: &Image, given: Mattes, wanted: &[&str]) -> Result<Mattes> {
+    use fuji2lr::tools::analyse::{Analyst, models_dir};
+    let mut analyst = Analyst::new(models_dir());
+    let findable = analyst.can_find();
+    let wanted: Vec<&str> = wanted
+        .iter()
+        .copied()
+        .filter(|plane| findable.contains(plane))
+        .collect();
+    let found = analyst.look(photo, &wanted)?;
+    Ok(Mattes {
+        subject: given.subject.or(found.subject),
+        depth: given.depth.or(found.depth),
+    })
+}
+
+/// This build can't look at photos: only the planes given as pictures are known.
+#[cfg(not(feature = "scene"))]
+fn find_planes(_photo: &Image, given: Mattes, _wanted: &[&str]) -> Result<Mattes> {
+    Ok(given)
 }
 
 /// Opens a mask or depth map: any picture, read by its brightness.
