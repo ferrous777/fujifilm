@@ -255,6 +255,16 @@
         "maxItems": 2
       }
     },
+    "bloom": {
+      "type": "object",
+      "properties": {
+        "amount": { "type": "number", "minimum": 0, "maximum": 2, "description": "How strong the spread light is; 0.3 is plain to see." },
+        "size": { "type": "number", "minimum": 0.001, "maximum": 0.2, "description": "How far it spreads, as a share of the picture's longer side." },
+        "threshold": { "type": "number", "minimum": 0, "maximum": 1, "description": "The level above which a pixel gives off light." }
+      },
+      "required": ["amount"],
+      "additionalProperties": false
+    },
     "select": {
       "type": "object",
       "description": "Which pixels the node works on. Every part given narrows the selection; with none, the node works on the whole picture.",
@@ -269,8 +279,8 @@
           "description": "What the hue, saturation and luminance ranges read: the picture as the node finds it, or the photo as it was before the film simulation and the grade."
         },
         "window": { "$ref": "#/definitions/window" },
-        "subject": { "type": "boolean", "default": false, "description": "Only the photo's subject. Needs a subject mask of the photo." },
-        "background": { "type": "boolean", "default": false, "description": "Everything but the photo's subject. Needs a subject mask of the photo." },
+        "subject": { "type": "boolean", "default": false, "description": "Only the photo's subject. Needs a subject mask of the photo; left out on a photo with no subject." },
+        "background": { "type": "boolean", "default": false, "description": "Everything but the photo's subject. Needs a subject mask of the photo; left out on a photo with no subject." },
         "depth": {
           "description": "A range of distance from the camera: near, middle, far, or a range from 0 (nearest) to 1 (farthest). Needs a depth map of the photo.",
           "oneOf": [
@@ -374,7 +384,10 @@
         "hue_vs_lum": { "$ref": "#/definitions/hueCurve", "description": "Lightness change (-0.5 to 0.5), by hue." },
         "lum_vs_sat": { "$ref": "#/definitions/curve", "description": "Saturation multiplier (0 to 4), by level." },
         "sat_vs_sat": { "$ref": "#/definitions/curve", "description": "Saturation multiplier (0 to 4), by saturation." },
-        "sat_vs_lum": { "$ref": "#/definitions/curve", "description": "Lightness change (-0.5 to 0.5), by saturation." }
+        "sat_vs_lum": { "$ref": "#/definitions/curve", "description": "Lightness change (-0.5 to 0.5), by saturation." },
+        "glow": { "$ref": "#/definitions/bloom", "description": "Bright areas spread a soft light over their surroundings. Size defaults to 0.03, threshold to 0.7." },
+        "halation": { "$ref": "#/definitions/bloom", "description": "Film's red-orange halo round strong highlights. Size defaults to 0.012, threshold to 0.88." },
+        "blur": { "type": "number", "minimum": 0, "maximum": 0.1, "default": 0, "description": "Soft focus over the selection: the blur's reach as a share of the picture's longer side." }
       },
       "additionalProperties": false
     }
