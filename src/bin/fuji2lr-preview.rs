@@ -2,16 +2,17 @@
 //!
 //! The photo should be a rendered image (a JPEG or PNG, ideally shot in Provia/Standard), or a
 //! RAF, whose embedded camera JPEG is used. The film look is fuji2lr's own approximation, or a
-//! `.cube` LUT you give it.
+//! `.cube` LUT you give it. A recipe's own colour grade (its `lut` key) goes on afterwards.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anyhow::{Context, Result, bail};
 use clap::Parser;
-use fuji2lr::looks::{Look, Lut3d};
-use fuji2lr::render::{Image, for_rendered_photo, render};
-use fuji2lr::{compute_develop_settings, load_recipes};
+use fuji2lr::grade::Luts;
+use fuji2lr::load_recipes;
+use fuji2lr::looks::Lut3d;
+use fuji2lr::render::{Image, render_recipe};
 
 #[derive(Parser, Debug)]
 #[command(
@@ -63,9 +64,12 @@ fn run(args: &Args) -> Result<()> {
     };
     let photo = Image::open(&args.photo)?.downscaled(args.size);
     let lut = args.lut.as_deref().map(Lut3d::load).transpose()?;
-    let settings = for_rendered_photo(compute_develop_settings(recipe));
-    let look = Look::for_simulation(recipe.base_simulation);
-    let out = render(&photo, &settings, &look, lut.as_ref());
+    let grade = recipe
+        .lut
+        .as_deref()
+        .map(|name| Luts::new().get(name, args.recipes.parent()))
+        .transpose()?;
+    let out = render_recipe(&photo, recipe, lut.as_ref(), grade.as_deref());
     let format = output_format(&args.output)?;
     check_output(&args.photo, &args.output, args.force)?;
     let mut encoded = std::io::Cursor::new(Vec::new());

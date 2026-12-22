@@ -134,7 +134,7 @@ See `examples/custom_recipe.yaml` for a fully annotated template.
 
 ## Included recipes
 
-`recipes/recipes.yaml` ships with 41 ready-to-use recipes: Kodachrome, Ektachrome, Portra, Ektar, Gold, UltraMax, ColorPlus, ProImage, Vision3, Tri-X, T-Max and Double-X emulations, plus a baseline preset for every Fujifilm film simulation. Run `fuji2lr recipes/recipes.yaml --list` to see them all.
+`recipes/recipes.yaml` ships with 51 ready-to-use recipes: Kodachrome, Ektachrome, Portra, Ektar, Gold, UltraMax, ColorPlus, ProImage, Vision3, Tri-X, T-Max and Double-X emulations, a baseline preset for every Fujifilm film simulation, and ten graded looks (see [Colour grades](#colour-grades)). Run `fuji2lr recipes/recipes.yaml --list` to see them all.
 
 ## Importing into Lightroom
 
@@ -176,6 +176,54 @@ Camera Matching profiles only exist inside Adobe's apps; give `--lut look.cube` 
 LUT instead. The preview shows a recipe's character, not a pixel match with Lightroom.
 It never writes over the photo, and won't replace another file unless you add `--force`.
 
+## Colour grades
+
+A film simulation says which film is in the camera. A colour grade is what happens to the
+finished picture afterwards: the print stock, the toning, the lab process. fuji2lr has ten
+built in, each a real 3D LUT built from the moves a colourist uses: a tone curve with a toe and
+a shoulder, hue-against-hue and hue-against-saturation bands, skin-tone protection, colour that
+thins toward white and black, density (saturated colours get darker, as film dyes do), split
+toning, and a contrast mismatch between the channels.
+
+| Grade | What it is |
+| --- | --- |
+| Print Film | Cinema print stock in the 2383 manner: dense blacks, a soft shoulder, warm highlights over cool shadows |
+| Print Film Cool | A cooler print stock: gentler contrast, green-cyan shadows, clean whites |
+| Teal and Orange | Cool hues gather on teal, warm ones on orange, and skin stays skin |
+| Bleach Bypass | Silver left in the print: hard contrast, thin colour, dense blacks |
+| Faded Matte | Lifted blacks, soft whites, blue-green shadows under cream highlights |
+| Cross Process | Slide film through negative chemistry: yellow-green highlights, blue shadows |
+| Golden Hour | Amber highlights, warm shadows, quieter blues |
+| Moonlight | Day for night: a darker middle, thin colour, blue throughout |
+| Selenium | Black and white with cool purple shadows |
+| Sepia Split | Black and white with brown shadows and cream highlights |
+
+A recipe names its grade with the `lut` key, either one of the names above or a `.cube` file
+beside the recipe file:
+
+```yaml
+  - preset_name: "Cinema Print"
+    base_simulation: "Eterna"
+    lut: "Print Film"
+```
+
+`recipes/recipes.yaml` ends with ten graded presets (the "Fuji2LR — Graded" group), one for
+each grade. The grade goes on last, over the simulation and the recipe's other settings, in
+`fuji2lr-preview` and the studio. A Lightroom preset can't carry a LUT, so `fuji2lr` writes a
+graded recipe's preset without the grade and says so.
+
+`fuji2lr-luts` writes the grades as 33-point `.cube` files (sRGB in, sRGB out) for any
+program that reads them:
+
+```bash
+fuji2lr-luts --list
+fuji2lr-luts -o luts/          # all ten
+fuji2lr-luts -o luts/ --name "Teal and Orange" --size 65
+```
+
+The grades are fuji2lr's own, made from published descriptions of each look, not measured
+from film or copied from another product.
+
 ## fuji2lr studio: adjust a recipe on your own photo
 
 A window for building recipes by eye. Drop a photo on it, pick or tweak a recipe, and see the
@@ -197,8 +245,9 @@ recipe (and the LUT, if one is loaded).
 
 The right side holds what you can put on the photo with a click, two to a row, each with a small
 preview of the open photo. **Film simulations** lists every one: clicking it changes the film
-and keeps your other settings. **Presets** lists the recipes of the file you opened: clicking
-one loads the whole recipe. Untick **Previews** to see plain lists of names instead.
+and keeps your other settings. **Colour grades** lists the ten built-in grades: clicking one
+puts it on the recipe, and clicking it again takes it off. **Presets** lists the recipes of
+the file you opened: clicking one loads the whole recipe. Untick **Previews** to see plain lists of names instead.
 
 The command-line tools build with Rust 1.88; the studio window needs Rust 1.95 or later, as
 egui requires.
@@ -276,6 +325,8 @@ fujifilm/
 ├── src/
 │   ├── main.rs            # Command-line interface
 │   ├── bin/fuji2lr-compare.rs  # Compare an edited photo with a reference film photo
+│   ├── bin/fuji2lr-luts.rs     # List the colour grades or write them as .cube LUTs
+│   ├── grade.rs           # Colour grades and the LUTs baked from them
 │   ├── compare.rs         # Image comparison metrics
 │   ├── lib.rs             # Library entry point
 │   ├── recipe.rs          # YAML loading and validation

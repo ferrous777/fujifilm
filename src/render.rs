@@ -246,6 +246,30 @@ pub fn render(
     Image::new(w, h, pixels)
 }
 
+/// Puts a colour grade on a finished picture: every pixel goes through the LUT.
+pub fn apply_lut(image: &Image, lut: &Lut3d) -> Image {
+    let pixels = image.pixels.iter().map(|&p| lut.apply(p)).collect();
+    Image::new(image.width, image.height, pixels)
+}
+
+/// Renders a rendered photo (a camera JPEG) with a recipe: its develop settings and its
+/// simulation's look, or `look_lut` in place of that look, and then the recipe's own colour
+/// grade when `grade` is given.
+pub fn render_recipe(
+    image: &Image,
+    recipe: &crate::recipe::Recipe,
+    look_lut: Option<&Lut3d>,
+    grade: Option<&Lut3d>,
+) -> Image {
+    let settings = for_rendered_photo(crate::mapping::compute_develop_settings(recipe));
+    let look = Look::for_simulation(recipe.base_simulation);
+    let rendered = render(image, &settings, &look, look_lut);
+    match grade {
+        Some(grade) => apply_lut(&rendered, grade),
+        None => rendered,
+    }
+}
+
 /// Converts OkLab to linear sRGB, lowering chroma (keeping hue and lightness) when the colour
 /// is outside sRGB, so vivid looks saturate rather than shift hue as channels clip.
 pub fn into_gamut(lab: [f32; 3]) -> [f32; 3] {
