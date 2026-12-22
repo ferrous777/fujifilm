@@ -2,7 +2,9 @@
 //!
 //! The photo should be a rendered image (a JPEG or PNG, ideally shot in Provia/Standard), or a
 //! RAF, whose embedded camera JPEG is used. The film look is fuji2lr's own approximation, or a
-//! `.cube` LUT you give it. A recipe's own colour grade (its `lut` key) goes on afterwards.
+//! `.cube` LUT you give it. A recipe's grading nodes and its own colour grade (its `grade` and
+//! `lut` keys) go on afterwards. Nodes that select the subject, the background or a depth
+//! need to know the photo: give a subject mask and a depth map as pictures.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -13,6 +15,7 @@ use fuji2lr::grade::Luts;
 use fuji2lr::load_recipes;
 use fuji2lr::looks::Lut3d;
 use fuji2lr::render::{Image, render_recipe};
+use fuji2lr::tools::{Mattes, Plane};
 
 #[derive(Parser, Debug)]
 #[command(
@@ -32,6 +35,14 @@ struct Args {
     /// A 3D LUT (.cube) to use in place of the built-in film look.
     #[arg(long)]
     lut: Option<PathBuf>,
+    /// A mask of the photo's subject, for nodes that select the subject or the background:
+    /// a picture that is white on the subject and black elsewhere.
+    #[arg(long, value_name = "IMAGE")]
+    subject: Option<PathBuf>,
+    /// A depth map of the photo, for nodes that select by depth: a picture that is white
+    /// where things are near and black where they are far.
+    #[arg(long, value_name = "IMAGE")]
+    depth: Option<PathBuf>,
     /// Longest side of the output, in pixels; 0 keeps the photo's size.
     #[arg(long, default_value_t = 2048)]
     size: usize,
@@ -69,7 +80,38 @@ fn run(args: &Args) -> Result<()> {
         .as_deref()
         .map(|name| Luts::new().get(name, args.recipes.parent()))
         .transpose()?;
-    let out = render_recipe(&photo, recipe, lut.as_ref(), grade.as_deref());
+    let mattes = Mattes {
+        subject: args.subject.as_deref().map(open_plane).transpose()?,
+        // A depth map is drawn white for near; a depth plane counts up with distance.
+        depth: args
+            .depth
+            .as_deref()
+            .map(open_plane)
+            .transpose()?
+            .map(|near| {
+                Plane::new(
+                    near.width,
+                    near.height,
+                    near.values.iter().map(|v| 1.0 - v).collect(),
+                )
+            }),
+    };
+    let scene = mattes.scene();
+    let missing = recipe.grade.missing(&scene);
+    if !missing.is_empty() {
+        eprintln!(
+            "Note: \"{}\" has nodes that select by {}, which this photo has no picture of. \
+             Those nodes were left out; give {}.",
+            recipe.preset_name,
+            missing.join(" and "),
+            missing
+                .iter()
+                .map(|plane| format!("--{plane} <image>"))
+                .collect::<Vec<_>>()
+                .join(" and ")
+        );
+    }
+    let out = render_recipe(&photo, recipe, lut.as_ref(), grade.as_deref(), &scene);
     let format = output_format(&args.output)?;
     check_output(&args.photo, &args.output, args.force)?;
     let mut encoded = std::io::Cursor::new(Vec::new());
@@ -82,6 +124,11 @@ fn run(args: &Args) -> Result<()> {
         recipe.preset_name
     );
     Ok(())
+}
+
+/// Opens a mask or depth map: any picture, read by its brightness.
+fn open_plane(path: &Path) -> Result<Plane> {
+    Ok(Plane::from_image(&Image::open(path)?.downscaled(2048)))
 }
 
 /// JPEG or PNG, from the output's extension; anything else is refused before writing.

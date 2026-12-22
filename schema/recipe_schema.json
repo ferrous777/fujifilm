@@ -262,9 +262,74 @@
         "hue": { "$ref": "#/definitions/hueRange" },
         "saturation": { "$ref": "#/definitions/band", "description": "0 is grey, 1 the most vivid colours." },
         "luminance": { "$ref": "#/definitions/band", "description": "0 is black, 1 is white, as on the histogram." },
-        "invert": { "type": "boolean", "default": false, "description": "Work on everything the selection leaves out instead." }
+        "from": {
+          "type": "string",
+          "enum": ["picture", "photo"],
+          "default": "picture",
+          "description": "What the hue, saturation and luminance ranges read: the picture as the node finds it, or the photo as it was before the film simulation and the grade."
+        },
+        "window": { "$ref": "#/definitions/window" },
+        "subject": { "type": "boolean", "default": false, "description": "Only the photo's subject. Needs a subject mask of the photo." },
+        "background": { "type": "boolean", "default": false, "description": "Everything but the photo's subject. Needs a subject mask of the photo." },
+        "depth": {
+          "description": "A range of distance from the camera: near, middle, far, or a range from 0 (nearest) to 1 (farthest). Needs a depth map of the photo.",
+          "oneOf": [
+            { "type": "string", "enum": ["near", "middle", "far"] },
+            { "$ref": "#/definitions/band" }
+          ]
+        },
+        "outside": { "type": "boolean", "default": false, "description": "Start from everything the node before this one left out." },
+        "invert": { "type": "boolean", "default": false, "description": "Work on everything the selection leaves out instead." },
+        "clean": {
+          "type": "array",
+          "items": { "type": "number", "minimum": 0, "maximum": 1 },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "[black, white]: selection strengths at or below the first become nothing and at or above the second become full."
+        },
+        "feather": { "type": "number", "minimum": 0, "maximum": 0.25, "default": 0, "description": "Softens the selection's edge: a blur, as a share of the picture's longer side." }
       },
       "additionalProperties": false
+    },
+    "place": {
+      "type": "array",
+      "description": "A place on the picture as [across, down] shares from the top left: [0.5, 0.5] is the middle.",
+      "items": { "type": "number", "minimum": -1, "maximum": 2 },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "window": {
+      "description": "A soft-edged shape the selection stays inside.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "shape": { "const": "radial" },
+            "center": { "$ref": "#/definitions/place" },
+            "size": {
+              "type": "array",
+              "items": { "type": "number", "minimum": 0.01, "maximum": 4 },
+              "minItems": 2,
+              "maxItems": 2,
+              "description": "The ellipse's full width and height, as shares of the picture's."
+            },
+            "angle": { "type": "number", "minimum": -360, "maximum": 360, "default": 0 },
+            "soft": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.5, "description": "How much of the radius the edge fades over." }
+          },
+          "required": ["shape", "size"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "shape": { "const": "linear" },
+            "from": { "$ref": "#/definitions/place", "description": "Full here and behind." },
+            "to": { "$ref": "#/definitions/place", "description": "Nothing here and beyond." }
+          },
+          "required": ["shape", "from", "to"],
+          "additionalProperties": false
+        }
+      ]
     },
     "node": {
       "type": "object",
