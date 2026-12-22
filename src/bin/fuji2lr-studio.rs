@@ -73,6 +73,9 @@ struct ThumbJob {
 struct Studio {
     recipe: Recipe,
     recipes: Vec<Recipe>,
+    /// Which of `recipes` the recipe on screen started from. Kept by position, not by name:
+    /// the name can be edited, and two presets can share one.
+    selected: Option<usize>,
     /// Whether the gallery shows a small preview of each preset, or only its name.
     show_previews: bool,
     /// The gallery's preview of each recipe, once rendered; same order as `recipes`.
@@ -143,6 +146,7 @@ impl Studio {
         Self {
             recipe: Recipe::new("My Recipe", Simulation::ClassicChrome),
             recipes: Vec::new(),
+            selected: None,
             show_previews: true,
             thumbs: Vec::new(),
             thumb_photo: None,
@@ -178,6 +182,7 @@ impl Studio {
                     .cloned()
                     .unwrap_or_else(|| self.recipe.clone());
                 self.status = format!("{} recipes from {}", recipes.len(), file_name(path));
+                self.selected = (!recipes.is_empty()).then_some(0);
                 self.recipes = recipes;
                 self.recipe_file = Some(path.to_path_buf());
             }),
@@ -230,13 +235,13 @@ impl Studio {
         ui.horizontal(|ui| {
             ui.heading("Presets");
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let mut previews = self.show_previews;
                 if ui
-                    .checkbox(&mut self.show_previews, "Previews")
+                    .checkbox(&mut previews, "Previews")
                     .on_hover_text("Show each preset on the open photo, or only its name")
                     .changed()
-                    && self.show_previews
                 {
-                    self.request_thumbs();
+                    self.set_previews(previews);
                 }
             });
         });
@@ -254,18 +259,37 @@ impl Studio {
             .collect();
         let picked = egui::ScrollArea::vertical()
             .show(ui, |ui| {
-                preset_gallery(
-                    ui,
-                    &names,
-                    &self.thumbs,
-                    &self.recipe.preset_name,
-                    self.show_previews,
-                )
+                preset_gallery(ui, &names, &self.thumbs, self.selected, self.show_previews)
             })
             .inner;
         if let Some(index) = picked {
-            self.recipe = self.recipes[index].clone();
-            self.request_render();
+            self.pick(index);
+        }
+    }
+
+    /// Puts preset `index` of the recipe file on the photo.
+    fn pick(&mut self, index: usize) {
+        self.recipe = self.recipes[index].clone();
+        self.selected = Some(index);
+        self.request_render();
+    }
+
+    /// Switches the gallery's previews on or off. Either way a new set starts: switching
+    /// off stops the worker rendering what is left and lets go of the pictures already made.
+    fn set_previews(&mut self, on: bool) {
+        self.show_previews = on;
+        self.request_thumbs();
+    }
+
+    /// Takes a finished preview from the worker. One from an older set (another photo,
+    /// another recipe file, or previews since switched off) is dropped.
+    fn take_thumb(&mut self, ctx: &egui::Context, set: u64, index: usize, image: &Image) {
+        if is_current(set, self.thumb_set.load(Ordering::Relaxed)) && index < self.thumbs.len() {
+            self.thumbs[index] = Some(ctx.load_texture(
+                format!("preset-{index}"),
+                to_color_image(image),
+                Default::default(),
+            ));
         }
     }
 
@@ -486,15 +510,7 @@ impl eframe::App for Studio {
             }
         }
         while let Ok((set, index, image)) = self.thumb_results.try_recv() {
-            // A preview from an older set (another photo, another recipe file) never shows.
-            if is_current(set, self.thumb_set.load(Ordering::Relaxed)) && index < self.thumbs.len()
-            {
-                self.thumbs[index] = Some(ctx.load_texture(
-                    format!("preset-{index}"),
-                    to_color_image(&image),
-                    Default::default(),
-                ));
-            }
+            self.take_thumb(&ctx, set, index, &image);
         }
         // A let chain is fine here: the studio needs Rust 1.95 for egui anyway.
         if self.original.is_none()
@@ -579,18 +595,22 @@ fn white_balance_controls(ui: &mut egui::Ui, wb: &mut WhiteBalance) -> bool {
 /// With previews: two to a row, each a small picture of the open photo with the preset's
 /// name under it. A preset whose picture is not ready yet, or with no photo open, shows an
 /// empty frame of the same size, so nothing moves when the pictures arrive. Without
-/// previews: a plain list of names. The preset on screen is marked either way.
+/// previews: a plain list of names. The preset on screen is marked either way, by its
+/// place in the file (`selected`), so a renamed preset or two of one name mark only one.
 fn preset_gallery(
     ui: &mut egui::Ui,
     names: &[&str],
     thumbs: &[Option<egui::TextureHandle>],
-    current: &str,
+    selected: Option<usize>,
     previews: bool,
 ) -> Option<usize> {
     let mut picked = None;
     if !previews {
         for (index, name) in names.iter().enumerate() {
-            if ui.selectable_label(*name == current, *name).clicked() {
+            if ui
+                .selectable_label(selected == Some(index), *name)
+                .clicked()
+            {
                 picked = Some(index);
             }
         }
@@ -607,7 +627,7 @@ fn preset_gallery(
         .spacing([spacing, 10.0])
         .show(ui, |ui| {
             for (index, name) in names.iter().enumerate() {
-                let selected = *name == current;
+                let selected = selected == Some(index);
                 ui.vertical(|ui| {
                     ui.set_width(cell);
                     let (rect, response) = ui.allocate_exact_size(frame, egui::Sense::click());
@@ -747,13 +767,13 @@ mod tests {
         for previews in [true, false] {
             let mut picked = Some(0);
             egui::__run_test_ui(|ui| {
-                picked = preset_gallery(ui, &names, &thumbs, "Acros", previews);
+                picked = preset_gallery(ui, &names, &thumbs, Some(2), previews);
             });
             assert_eq!(picked, None, "previews: {previews}");
         }
         // Fewer previews than names (a set still arriving) draws without a panic too.
         egui::__run_test_ui(|ui| {
-            preset_gallery(ui, &names, &[], "", true);
+            preset_gallery(ui, &names, &[], None, true);
         });
     }
 
@@ -797,6 +817,54 @@ mod tests {
                 .recv_timeout(std::time::Duration::from_millis(300))
                 .is_err()
         );
+    }
+
+    #[test]
+    fn switching_previews_off_drops_the_work_outstanding() {
+        let ctx = egui::Context::default();
+        let mut studio = Studio::new(ctx.clone());
+        studio.recipes = vec![Recipe::new("One", Simulation::Provia)];
+        studio.thumb_photo = Some(Arc::new(Image::new(3, 2, vec![[0.5; 3]; 6])));
+        studio.request_thumbs();
+        let asked = studio.thumb_set.load(Ordering::Relaxed);
+
+        // Switched off before the preview arrives: a new set starts and nothing is kept.
+        studio.set_previews(false);
+        assert!(!is_current(asked, studio.thumb_set.load(Ordering::Relaxed)));
+        let late = Image::new(3, 2, vec![[0.5; 3]; 6]);
+        studio.take_thumb(&ctx, asked, 0, &late);
+        assert!(
+            studio.thumbs[0].is_none(),
+            "a late preview is not shown or kept"
+        );
+
+        // Switched back on, the previews are asked for again and the new one is taken.
+        studio.set_previews(true);
+        let again = studio.thumb_set.load(Ordering::Relaxed);
+        studio.take_thumb(&ctx, again, 0, &late);
+        assert!(studio.thumbs[0].is_some());
+        // One for a preset that is no longer there is ignored.
+        studio.take_thumb(&ctx, again, 5, &late);
+    }
+
+    #[test]
+    fn the_selection_follows_the_preset_not_its_name() {
+        let mut studio = Studio::new(egui::Context::default());
+        studio.recipes = vec![
+            Recipe::new("A", Simulation::Provia),
+            Recipe::new("B", Simulation::Velvia),
+            Recipe::new("B", Simulation::Acros),
+        ];
+        studio.pick(0);
+        // Renaming the recipe on screen to another preset's name selects nothing new.
+        studio.recipe.preset_name = "B".into();
+        assert_eq!(studio.selected, Some(0));
+        assert_eq!(studio.recipe.base_simulation, Simulation::Provia);
+
+        // The second of two presets with one name is the one picked and the one marked.
+        studio.pick(2);
+        assert_eq!(studio.selected, Some(2));
+        assert_eq!(studio.recipe.base_simulation, Simulation::Acros);
     }
 
     #[test]
