@@ -296,6 +296,42 @@ impl Stack {
         if !self.changes_anything(scene) {
             return image.clone();
         }
+        match self.work(image, photo, scene, None) {
+            Worked::Picture(picture) => picture,
+            Worked::Selection(_) => unreachable!("no node was asked for"),
+        }
+    }
+
+    /// What node `index` selects, as a plane the size of the picture: 1 where the node
+    /// works in full, 0 where it leaves the picture alone. The nodes before it are run
+    /// first, since a key reads the picture they leave. `None` when there is no such node;
+    /// an empty plane when the node is left out (a scene plane it needs is missing, or the
+    /// photo has no subject).
+    pub fn selection(
+        &self,
+        index: usize,
+        image: &Image,
+        photo: Option<&Image>,
+        scene: &Scene,
+    ) -> Option<Plane> {
+        if index >= self.nodes.len() || image.pixels.is_empty() {
+            return None;
+        }
+        match self.work(image, photo, scene, Some(index)) {
+            Worked::Selection(matte) => Some(Plane::new(image.width, image.height, matte)),
+            Worked::Picture(_) => None,
+        }
+    }
+
+    /// Runs the nodes in order. With `show`, stops at that node and answers with its
+    /// matte in place of the picture.
+    fn work(
+        &self,
+        image: &Image,
+        photo: Option<&Image>,
+        scene: &Scene,
+        show: Option<usize>,
+    ) -> Worked {
         let (w, h) = (image.width, image.height);
         let aspect = w as f32 / h.max(1) as f32;
         let to_lab =
@@ -324,11 +360,14 @@ impl Stack {
                 .get(index + 1)
                 .is_some_and(|next| next.select.outside);
             let inside = before.take();
-            if (node.is_neutral() && !next_is_outside)
-                || !select.missing(scene).is_empty()
+            let shown = show == Some(index);
+            let left_out = !select.missing(scene).is_empty()
                 || (select.part.is_some() && !has_subject)
-                || (select.outside && inside.is_none())
-            {
+                || (select.outside && inside.is_none());
+            if shown && left_out {
+                return Worked::Selection(vec![0.0; w * h]);
+            }
+            if left_out || (node.is_neutral() && !next_is_outside && !shown) {
                 continue;
             }
             // How strongly the pixel at `i` (column `x`, row `y`) is selected, before the
@@ -372,7 +411,7 @@ impl Stack {
             };
 
             let has_effects = !node.effects.is_none();
-            if select.feather > 0.0 || next_is_outside || has_effects {
+            if select.feather > 0.0 || next_is_outside || has_effects || shown {
                 let mut matte = vec![0.0_f32; w * h];
                 matte::each_row(&mut matte, w, |y, row| {
                     for (x, value) in row.iter_mut().enumerate() {
@@ -383,6 +422,9 @@ impl Stack {
                     let radius = (select.feather * w.max(h) as f32).round() as usize;
                     // Twice over, so the edge eases in and out instead of ramping.
                     matte = box_blur(&box_blur(&matte, w, h, radius), w, h, radius);
+                }
+                if shown {
+                    return Worked::Selection(matte);
                 }
                 if has_effects {
                     // Effects look at neighbours, so the whole picture is corrected and
@@ -425,8 +467,14 @@ impl Stack {
                 *pixel = into_gamut(*pixel).map(linear_to_srgb);
             }
         });
-        Image::new(w, h, lab)
+        Worked::Picture(Image::new(w, h, lab))
     }
+}
+
+/// What [`Stack::work`] answers with.
+enum Worked {
+    Picture(Image),
+    Selection(Vec<f32>),
 }
 
 /// A stack ready to run over pixels.
@@ -970,6 +1018,45 @@ mod tests {
             "none on the other: {}",
             level(20)
         );
+    }
+
+    #[test]
+    fn a_nodes_selection_can_be_seen_as_a_plane() {
+        // Node 1 turns yellow to red; node 2 selects yellows; node 3 the subject.
+        let subject = Plane::new(2, 1, vec![1.0, 0.0]);
+        let scene = Scene {
+            subject: Some(&subject),
+            depth: None,
+        };
+        let stack = Stack {
+            nodes: vec![
+                Node {
+                    select: yellows(),
+                    correction: Correction {
+                        hue_shift: -70.0,
+                        ..Correction::default()
+                    },
+                    ..Node::default()
+                },
+                drain(yellows()),
+                drain(Selection {
+                    part: Some(Part::Subject),
+                    ..Selection::default()
+                }),
+            ],
+        };
+        let image = Image::new(2, 1, vec![[0.9, 0.85, 0.2], [0.2, 0.3, 0.9]]);
+        let first = stack.selection(0, &image, None, &scene).unwrap();
+        assert!(first.values[0] > 0.9 && first.values[1] == 0.0, "{first:?}");
+        // The second node sees the picture the first left: no yellow is left to select.
+        let second = stack.selection(1, &image, None, &scene).unwrap();
+        assert_eq!(second.values, vec![0.0, 0.0]);
+        let third = stack.selection(2, &image, None, &scene).unwrap();
+        assert_eq!(third.values, vec![1.0, 0.0]);
+        // A node left out selects nothing, and there is no node past the end.
+        let unknown = stack.selection(2, &image, None, &Scene::default()).unwrap();
+        assert_eq!(unknown.values, vec![0.0, 0.0]);
+        assert!(stack.selection(3, &image, None, &scene).is_none());
     }
 
     #[test]

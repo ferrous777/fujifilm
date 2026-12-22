@@ -215,6 +215,18 @@ pub fn write_xmp(content: &str, path: &Path) -> Result<()> {
 /// exists, it becomes `<name> 2.xmp`, `<name> 3.xmp` and so on. Characters that can't be in
 /// a file name become `_`. Returns the path written.
 pub fn write_new_xmp(content: &str, dir: &Path, name: &str) -> Result<std::path::PathBuf> {
+    write_new_file(content.as_bytes(), dir, name, "xmp")
+}
+
+/// Writes `bytes` into `dir` as a new file named after `name` with `extension`, never
+/// replacing one: a name already taken gets a number after it. Characters that don't belong
+/// in a file name become `_`. Returns the path written.
+pub fn write_new_file(
+    bytes: &[u8],
+    dir: &Path,
+    name: &str,
+    extension: &str,
+) -> Result<std::path::PathBuf> {
     use std::io::Write;
     std::fs::create_dir_all(dir).with_context(|| format!("Could not create {}", dir.display()))?;
     let safe: String = name
@@ -233,9 +245,9 @@ pub fn write_new_xmp(content: &str, dir: &Path, name: &str) -> Result<std::path:
     };
     for n in 1.. {
         let file = if n == 1 {
-            format!("{base}.xmp")
+            format!("{base}.{extension}")
         } else {
-            format!("{base} {n}.xmp")
+            format!("{base} {n}.{extension}")
         };
         let path = dir.join(file);
         match std::fs::OpenOptions::new()
@@ -244,7 +256,7 @@ pub fn write_new_xmp(content: &str, dir: &Path, name: &str) -> Result<std::path:
             .open(&path)
         {
             Ok(mut f) => {
-                f.write_all(content.as_bytes())
+                f.write_all(bytes)
                     .with_context(|| format!("Could not write {}", path.display()))?;
                 return Ok(path);
             }
