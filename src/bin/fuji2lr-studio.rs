@@ -4,6 +4,9 @@
 //! its recipes, or a .cube LUT to use in place of the built-in film look. Export writes the
 //! recipe on screen as a Lightroom preset beside the photo.
 //!
+//! A histogram at the bottom left shows red, green, blue and luminance. Dragging across it,
+//! or across the photo, moves one split: the original to its left, the recipe to its right.
+//!
 //! The recipe file's presets are listed on the right, two to a row, each with a small
 //! preview of the open photo. Previews can be switched off, leaving a list of names.
 
@@ -28,6 +31,8 @@ const THUMB_SIDE: usize = 240;
 /// How wide the gallery on the right is, and how many presets sit side by side in it.
 const GALLERY_WIDTH: f32 = 300.0;
 const GALLERY_COLUMNS: usize = 2;
+/// How tall the histogram at the bottom of the controls is.
+const HISTOGRAM_HEIGHT: f32 = 120.0;
 /// Where exported presets go, beside the photo.
 const PRESET_FOLDER: &str = "Fuji2LR Presets";
 
@@ -94,6 +99,9 @@ struct Studio {
     lut_name: Option<String>,
     original: Option<egui::TextureHandle>,
     rendered: Option<egui::TextureHandle>,
+    /// How the photo's tones are spread before and after the recipe (and any LUT).
+    histogram_before: Option<Histogram>,
+    histogram_after: Option<Histogram>,
     /// Where the before/after split sits, 0 (all after) to 1 (all before).
     split: f32,
     /// The newest render asked for; only its result is shown.
@@ -160,6 +168,8 @@ impl Studio {
             lut_name: None,
             original: None,
             rendered: None,
+            histogram_before: None,
+            histogram_after: None,
             split: 0.0,
             generation: 0,
             jobs,
@@ -197,6 +207,8 @@ impl Studio {
                 self.photo_path = Some(path.to_path_buf());
                 self.original = None;
                 self.rendered = None;
+                self.histogram_before = None;
+                self.histogram_after = None;
                 self.status = file_name(path);
             }),
         };
@@ -505,6 +517,7 @@ impl eframe::App for Studio {
         while let Ok((generation, image)) = self.results.try_recv() {
             // A render for an older request (another photo, an earlier setting) never shows.
             if is_current(generation, self.generation) {
+                self.histogram_after = Some(Histogram::of(&image));
                 self.rendered =
                     Some(ctx.load_texture("rendered", to_color_image(&image), Default::default()));
             }
@@ -516,6 +529,7 @@ impl eframe::App for Studio {
         if self.original.is_none()
             && let Some(photo) = &self.photo
         {
+            self.histogram_before = Some(Histogram::of(photo));
             self.original =
                 Some(ctx.load_texture("original", to_color_image(photo), Default::default()));
         }
@@ -524,6 +538,27 @@ impl eframe::App for Studio {
             .resizable(false)
             .exact_size(320.0)
             .show(ui, |ui| {
+                // The histogram keeps its place at the bottom; the controls scroll above it.
+                egui::Panel::bottom("histogram").resizable(false).show(ui, |ui| {
+                    ui.add_space(4.0);
+                    if let (Some(before), Some(after)) =
+                        (&self.histogram_before, &self.histogram_after)
+                    {
+                        if let Some(split) = histogram_view(ui, before, after, self.split) {
+                            self.split = split;
+                        }
+                        ui.label(
+                            egui::RichText::new(
+                                "Red, green, blue and luminance. Drag across to compare with the original.",
+                            )
+                            .small()
+                            .weak(),
+                        );
+                    } else {
+                        ui.label(egui::RichText::new("Open a photo to see its histogram.").small().weak());
+                    }
+                    ui.add_space(4.0);
+                });
                 egui::ScrollArea::vertical().show(ui, |ui| {
                     ui.heading("fuji2lr studio");
                     ui.add_space(4.0);
@@ -588,6 +623,104 @@ fn white_balance_controls(ui: &mut egui::Ui, wb: &mut WhiteBalance) -> bool {
     changed |= slider(ui, "Red shift", &mut wb.shift_red, -9, 9);
     changed |= slider(ui, "Blue shift", &mut wb.shift_blue, -9, 9);
     changed
+}
+
+/// How many pixels of a photo have each level, 0 to 255, in four channels: red, green, blue
+/// and luminance, in that order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Histogram {
+    channels: [[u32; 256]; 4],
+}
+
+impl Histogram {
+    fn of(image: &Image) -> Self {
+        let mut channels = [[0u32; 256]; 4];
+        for pixel in image.to_rgb8().chunks_exact(3) {
+            let (r, g, b) = (pixel[0], pixel[1], pixel[2]);
+            channels[0][r as usize] += 1;
+            channels[1][g as usize] += 1;
+            channels[2][b as usize] += 1;
+            // Rec. 709 luminance of the picture as shown.
+            let luma = 0.2126 * r as f32 + 0.7152 * g as f32 + 0.0722 * b as f32;
+            channels[3][(luma.round() as usize).min(255)] += 1;
+        }
+        Self { channels }
+    }
+
+    /// The tallest count, leaving out pure black and pure white: clipped pixels pile up
+    /// there and would flatten everything between.
+    fn peak(&self) -> u32 {
+        self.channels
+            .iter()
+            .flat_map(|channel| channel[1..255].iter().copied())
+            .max()
+            .unwrap_or(0)
+    }
+}
+
+/// The levels to draw for a split from 0 (all after) to 1 (all before): the original's
+/// counts for the levels left of the split, the recipe's for the rest. The same rule as
+/// the photo, so the two read alike.
+fn split_levels(before: &Histogram, after: &Histogram, split: f32) -> Histogram {
+    let edge = (split.clamp(0.0, 1.0) * 256.0).round() as usize;
+    let mut channels = after.channels;
+    for (channel, original) in channels.iter_mut().zip(&before.channels) {
+        channel[..edge].copy_from_slice(&original[..edge]);
+    }
+    Histogram { channels }
+}
+
+/// Draws the histogram and returns a new split when the user drags across it.
+fn histogram_view(
+    ui: &mut egui::Ui,
+    before: &Histogram,
+    after: &Histogram,
+    split: f32,
+) -> Option<f32> {
+    let size = egui::vec2(ui.available_width(), HISTOGRAM_HEIGHT);
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click_and_drag());
+    let painter = ui.painter_at(rect);
+    // Black, as on a camera, so the colours read the same in a light or a dark window.
+    painter.rect_filled(rect, 4.0, egui::Color32::BLACK);
+
+    // One scale for both, so the two sides of the split can be compared.
+    let peak = before.peak().max(after.peak()).max(1) as f32;
+    let shown = split_levels(before, after, split);
+    // Luminance first, so the colours sit on top of it.
+    let colours = [
+        (3, egui::Color32::from_rgba_unmultiplied(200, 200, 200, 70)),
+        (0, egui::Color32::from_rgba_unmultiplied(235, 70, 70, 120)),
+        (1, egui::Color32::from_rgba_unmultiplied(70, 200, 90, 120)),
+        (2, egui::Color32::from_rgba_unmultiplied(80, 130, 245, 120)),
+    ];
+    let bar = rect.width() / 256.0;
+    for (channel, colour) in colours {
+        for (level, count) in shown.channels[channel].iter().enumerate() {
+            let height = (*count as f32 / peak).min(1.0) * rect.height();
+            if height <= 0.0 {
+                continue;
+            }
+            let left = rect.left() + level as f32 * bar;
+            painter.rect_filled(
+                egui::Rect::from_min_max(
+                    egui::pos2(left, rect.bottom() - height),
+                    egui::pos2(left + bar, rect.bottom()),
+                ),
+                0.0,
+                colour,
+            );
+        }
+    }
+    if split > 0.0 {
+        painter.vline(
+            rect.left() + rect.width() * split,
+            rect.y_range(),
+            egui::Stroke::new(2.0, egui::Color32::WHITE),
+        );
+    }
+    response
+        .interact_pointer_pos()
+        .map(|pos| ((pos.x - rect.left()) / rect.width()).clamp(0.0, 1.0))
 }
 
 /// Draws the presets and returns the one clicked, if any.
@@ -865,6 +998,60 @@ mod tests {
         studio.pick(2);
         assert_eq!(studio.selected, Some(2));
         assert_eq!(studio.recipe.base_simulation, Simulation::Acros);
+    }
+
+    #[test]
+    fn a_histogram_counts_each_channel_and_luminance() {
+        // Two pixels: pure red, and mid grey.
+        let image = Image::from_rgb8(2, 1, &[255, 0, 0, 128, 128, 128]);
+        let histogram = Histogram::of(&image);
+        let [red, green, blue, luma] = &histogram.channels;
+        assert_eq!((red[255], red[128]), (1, 1));
+        assert_eq!((green[0], green[128]), (1, 1));
+        assert_eq!((blue[0], blue[128]), (1, 1));
+        // Red alone is 0.2126 of full brightness: level 54. Grey keeps its level.
+        assert_eq!((luma[54], luma[128]), (1, 1));
+        for channel in &histogram.channels {
+            assert_eq!(
+                channel.iter().sum::<u32>(),
+                2,
+                "every pixel is counted once"
+            );
+        }
+        // Clipped pixels are left out of the scale: red's 255 and the zeros don't count.
+        assert_eq!(histogram.peak(), 1);
+    }
+
+    #[test]
+    fn the_split_shows_the_original_on_its_left_and_the_recipe_on_its_right() {
+        let before = Histogram {
+            channels: [[1; 256]; 4],
+        };
+        let after = Histogram {
+            channels: [[9; 256]; 4],
+        };
+        assert_eq!(split_levels(&before, &after, 0.0), after, "all after");
+        assert_eq!(split_levels(&before, &after, 1.0), before, "all before");
+        let half = split_levels(&before, &after, 0.5);
+        for channel in &half.channels {
+            assert!(channel[..128].iter().all(|&count| count == 1));
+            assert!(channel[128..].iter().all(|&count| count == 9));
+        }
+        // A split outside 0 to 1 is held to it.
+        assert_eq!(split_levels(&before, &after, 7.0), before);
+    }
+
+    #[test]
+    fn drawing_the_histogram_moves_nothing() {
+        let before = Histogram {
+            channels: [[3; 256]; 4],
+        };
+        let after = Histogram {
+            channels: [[0; 256]; 4],
+        };
+        let mut moved = Some(0.5);
+        egui::__run_test_ui(|ui| moved = histogram_view(ui, &before, &after, 0.3));
+        assert_eq!(moved, None);
     }
 
     #[test]

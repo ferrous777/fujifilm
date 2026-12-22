@@ -191,6 +191,10 @@ fuji2lr-studio recipes/recipes.yaml ~/Pictures/DSCF0001.JPG   # files to open ar
 ```
 
 The preview uses the same renderer and looks as `fuji2lr-preview`, so the same caveats apply.
+A histogram at the bottom left shows red, green, blue and luminance on a black ground. Drag
+across it, or across the photo, to compare: left of the line is the original, right of it the
+recipe (and the LUT, if one is loaded).
+
 The presets of the recipe file are listed down the right side, two to a row, each with a small
 preview of the open photo; click one to put it on the photo. Untick **Previews** to see a plain
 list of names instead.
